@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """sensor - read-only access to the MFT Challenge Disc (USB 17b5:0010).
 
 Runs on the host; can be exposed to a casket sandbox as a machine exec.

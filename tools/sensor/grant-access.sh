@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # Grants the current user TEMPORARY read access to the board (run on the host).
 # Changes nothing permanently: after re-plugging or a reboot the access is gone -> run again.
 # Asks for the sudo password (setfacl on /dev/hidrawN needs root).
