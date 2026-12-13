@@ -39,6 +39,7 @@ The user records whatever they do on the board; the software does not prescribe 
 | B3 | **Events** (own definitions, to be validated first) | **Edge contact:** stop reached (about ±10–11°). **Bump:** deflection beyond the stop. **Wobble:** share of fast oscillation, about 3–12 Hz | ★★ | M |
 | B4 | **History** | chart of summary values across recordings, filtered by label, with a **personal error band** (SEM/MDC), PDF/PNG plus CSV | ★★★ | M |
 | B5 | **Personal measurement error** | from several recordings under the same conditions → threshold for "probably a real change" | ★★ | S |
+| B7 | **Backup and restore** | settings and recordings as one `.zip` with manifest (versions, checksums); import migrates older formats and saves the current state first. Also as buttons in the window | ★★★ | S |
 | B6 | **FIT export** (optional) | a recording as a `.fit` file that the user imports by hand into Garmin Connect, Strava or intervals.icu (research §14). No upload from the app | ★★ | S |
 
 **On B3, to be honest:** "wobble" and edge contacts as counted here are our own definitions (hypotheses). Edge contacts and time at the edge are documented for wobble boards (research §9, Williams & Bentman 2014). There is no validated wobble metric for a 30 Hz tilt signal. Thresholds are checked first with hand tests (shake the board by hand, let it drop onto the stop).
@@ -86,7 +87,7 @@ Guided tests and exercises were part of earlier brainstorming and are out of sco
 ## Suggested order
 
 1. **A1–A4**: core library, live view, stream, safety. That is M2. Plus the spike from [`architecture.md`](architecture.md).
-2. **B1 + B2**: recording and summary values (M3).
+2. **Data folder + B7 backup**, then **B1 + B2**: recording and summary values (M3).
 3. **E1** joystick on Linux, then Windows (M5).
 4. **B4 + B5 + B3**: history, personal measurement error, events (M4).
 5. **D10 Pressure Washer** and **D1 Carry the tray**, optionally with **A5 audio feedback**: the first games (M6).
