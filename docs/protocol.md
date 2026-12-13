@@ -98,11 +98,11 @@ Specification for M2/M3.
 - if the last report is older than 0.5 s → **visibly freeze the display and report "no data"**. The original software does not do this for USB.
 
 **Zero point:**
-- 20 calm reports as in the reference, **plus a position check**: at most about ±30 raw values (≈ 2°) from the last known rest value or the 0 g point.
+- 20 calm reports as in the reference, **plus a position check**. The implemented values (mean within ±5° of level, because floors are not level) are in [`architecture.md`](architecture.md), "Zero point and shocks".
 - Otherwise the hint "board is not level", so the zero point is never set while tilted.
 
 **Live view and joystick:**
-- ¼ low-pass as in the reference, so the board feels familiar
+- smoothing: One-Euro instead of the reference's ¼ low-pass (less delay at the same rest noise), see [`architecture.md`](architecture.md), "Filter for the live signal"
 - circular clipping
 - adjustable sensitivity (reference: ×1 / ×5)
 - optional deadzone

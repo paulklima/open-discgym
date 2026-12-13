@@ -119,10 +119,10 @@ One JSON line per report, via UDP to `127.0.0.1`.
 | `t` | timestamp in seconds |
 | `raw` | raw values [a, b] |
 | `deg` | tilt in degrees [x, y] relative to the zero point, unfiltered |
-| `smooth` | `deg` smoothed (One-Euro); holds its last value during a shock |
+| `smooth` | `deg` smoothed (One-Euro on the report times); holds its last value during a shock, (0, 0) if there is none yet |
 | `zero` | zero point [x₀, y₀]: absolute tilt in degrees at rest, `null` until found |
 | `status` | `ok` · `no_data` · `not_level` · `not_calibrated` |
-| `shock` | shock: tilt beyond 15° on an axis, impossible for a board lying on the floor (pushes, taps, stepping off, lifting) |
+| `shock` | shock: tilt beyond 15° on an axis relative to the zero point (absolute before one exists), impossible for a board lying on the floor (pushes, taps, stepping off, lifting) |
 
 - `deg` and `smooth` are **[x, y]** with **x = right positive** and **y = front positive**. Computed as absolute tilt (asin of the raw values) minus the zero point, see [`protocol.md`](protocol.md).
 
@@ -172,21 +172,23 @@ The reference behaviour of the original software is an exponential moving averag
 
 ## Zero point and shocks (implemented in `discgym-core`)
 
-- **Zero point:** 20 consecutive reports with a spread ≤ 0.3° per axis **and** a mean within ±5° of level. A still but tilted board (held at a stop, upright) gives the status `not_level` instead of a wrong zero point, which fixes the weakness of the vendor reference (`protocol.md`). Tested on the recordings: found within the first rest phase in `axes`, `stops`, `circle`, `drift` and `shock`; never while the board is held at a stop.
-- **Shock:** tilt beyond 15° on an axis. The mechanical stops are at about ±11–12.5°; hitting a stop by hand reads up to 13.2° for one report (live test 2026-12-13, `recordings/live-hand-20261213.csv`), so this cannot be a real tilt of a board lying on the floor. Measured on the recordings: hitting a stop by hand gives jumps of up to 5.6° per report and taps 3–7°, so the size of a jump cannot separate the two. Taps below 15° (live test: up to 4.8°) are therefore not flagged (**hypothesis:** harmless for live use because they last only 1–3 reports).
+- **Zero point:** 20 consecutive reports with a spread ≤ 0.3° per axis **and** a mean within ±5° of level. A still but tilted board (held at a stop, upright) gives the status `not_level` instead of a wrong zero point, which fixes the weakness of the vendor reference (`protocol.md`). `not_level` is held for one window (20 reports) after the last still-but-tilted window, then gives way to `not_calibrated` while the board moves. Tested on the recordings: found within the first rest phase in `axes`, `stops`, `circle`, `drift` and `shock`; never while the board is held at a stop.
+- **Shock:** tilt beyond 15° on an axis, relative to the zero point once one exists (absolute before), so a floor tilted up to 5° does not move the stops towards the threshold (recordings replayed with a simulated floor tilt of ±4° and ±5°: 0 false shocks instead of up to 581 frames, real shocks still flagged). **Hypothesis**, with a known failure mode: if the zero point is found while the board is held still but tilted on a level floor (e.g. −4.5°), the opposite stop (+12.5°) reads 17° and is flagged on every hit. Accepted, because a false shock at a stop only holds `smooth` near the stop, while a missed real shock lets a spike into `smooth`; checking absolute and relative tilt together misses real shocks on a tilted floor. Planned board test: calibrate while holding the board about 4° tilted on a level floor, then hit the opposite stop. The mechanical stops are at about ±11–12.5°; hitting a stop by hand reads up to 13.2° for one report (live test 2026-12-13, `recordings/live-hand-20261213.csv`), so this cannot be a real tilt of a board lying on the floor. Measured on the recordings: hitting a stop by hand gives jumps of up to 5.6° per report and taps 3–7°, so the size of a jump cannot separate the two. Taps below 15° (live test: up to 4.8°) are therefore not flagged (**hypothesis:** harmless for live use because they last only 1–3 reports).
 - **No data:** no report for more than 0.5 s.
+- **Smoothing on report times:** the One-Euro filter counts report periods from the timestamps (normal jitter = 1 period, a dropped report = 2), so at a steady 30 Hz it is the plain filter. It starts fresh after a gap in the reports longer than 0.5 s and on the first calm report after a shock longer than 0.5 s. The times are receive times: a report delivered late and followed by a burst counts one period too many (small, short overshoot). During a shock `smooth` holds its last value; without one (first frame, after recalibrating or a gap) it is (0, 0) and the shock does not enter the filter.
+- **Parameters:** invalid values are replaced by defaults (the zero window is capped at 900 reports); `Pipeline::param_corrections` lists what was corrected.
 
 ## Source layer (implemented in `discgym-core`)
 
 `discgym_core::source` reads reports in a background thread and sends events through a channel: `Connected(description)`, `Report { data, time_s }`, `Disconnected(reason)`. `time_s` is on one monotonic clock per source, the same one `SourceHandle::now_s` reads, so it fits `Pipeline::push` and `Pipeline::status_at`. Dropping the handle stops the thread.
 
 - **Board (`spawn_hid`, cargo feature `hid`, on by default):**
-  - Linux: finds the hidraw node in sysfs (`HID_ID` of `17b5:0010`) and opens it **read-only** with std, so the read-only ACL of `tools/sensor/grant-access.sh` is enough (hidapi would open read-write). Windows: hidapi with its native backend.
+  - Linux: finds the hidraw node in sysfs (`HID_ID` of `17b5:0010`) and opens it **read-only** with std, so the read-only ACL of `tools/sensor/grant-access.sh` is enough (hidapi would open read-write). Reads wait with `poll` and a 200 ms timeout (`rustix`), so a silent board cannot block the thread and a dropped handle stops it within 200 ms; an interrupted read (`EINTR`) is retried, not treated as a lost board. Windows: hidapi with its native backend (200 ms read timeout).
   - Never writes to the device.
-  - **Reconnect:** if the board is missing, cannot be opened or disappears, the source sends `Disconnected` and retries every 1 s; after re-plugging it sends `Connected` again. `Disconnected` is repeated only when the reason changes, not on every retry. A permission error names `discgym system install` (udev rule) and, as the temporary alternative, `grant-access.sh`; the window then points to its "System" section. The ACL of `grant-access.sh` is lost on re-plug, so it must be run again.
+  - **Reconnect:** if the board is missing, cannot be opened or disappears, the source sends `Disconnected` and retries every 1 s; after re-plugging it sends `Connected` again. `Disconnected` is repeated only when the reason changes, not on every retry; after every `Connected` the next loss is reported again, even with the same reason. A permission error names `discgym system install` (udev rule) and, as the temporary alternative, `grant-access.sh`; the window then points to its "System" section. The ACL of `grant-access.sh` is lost on re-plug, so it must be run again.
   - **Every `Connected` needs a new `Pipeline`:** the first report after opening is stale and only a fresh pipeline discards it (zero point is searched again).
-- **Recording (`spawn_replay`):** real-time pace from the recorded times, optionally looped; a loop skips the recording's stale first report.
-- **stdin (`spawn_stdin`):** JSON lines of `sensor stream --raw`, for a sandbox without USB access.
+- **Recording (`spawn_replay`):** real-time pace from the recorded times, optionally looped; a loop skips the recording's stale first report. Times that are not finite or go backwards send only `Disconnected` with the reason (no `Connected`); `replay::parse_csv` already rejects such files.
+- **stdin (`spawn_stdin`):** JSON lines of `sensor stream --raw`, for a sandbox without USB access. Lines without a report, lines that are not UTF-8 and lines over 64 KiB are skipped; a read error ends the source with `Disconnected` and the error. Single-use: the thread holds stdin while it waits, so start at most one stdin source per process.
 - The HID path is tested with a fake device (reconnect logic) and a fake sysfs tree; on the board it is still to be checked by hand (**hypothesis** until then, as is the Windows path).
 
 ## Live view (implemented in `discgym`, M2)
