@@ -1,0 +1,5 @@
+# Same version as the casket feature pin in .casket/config.toml.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"
