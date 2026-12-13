@@ -21,7 +21,7 @@ cd "$(dirname "$0")/.."
 dir="$1"; version="$2"
 root="$(pwd)"
 python="${PYTHON:-python3}"
-pkg_version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)"
+pkg_version="$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
 glibc_max="$(scripts/versions.sh glibc)"; glibc_max="${glibc_max#glibc=}"
 recording="recordings/stops-20261211-174455.csv"
 
@@ -140,7 +140,8 @@ n="$(ls "$dir"/*.cdx.json | wc -l)"
 home=""
 case "${HOME:-}" in /home/?* | /Users/?*) home="$HOME" ;; esac
 for f in "$dir"/*.txt "$dir"/*.json "$dir"/SHA256SUMS; do
-  ! grep -qF -e "$root" "$f" || fail "${f##*/} contains the build folder path $root"
+  # Project paths only: a short root such as /src also appears in licence URLs.
+  ! grep -qF -e "$root/crates" -e "file://$root" "$f" || fail "${f##*/} contains the build folder path $root"
   [ -z "$home" ] || ! grep -qF -e "$home/" "$f" || fail "${f##*/} contains the home folder path $home"
 done
 ok "no host paths"
