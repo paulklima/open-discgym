@@ -113,9 +113,37 @@ pub fn parse_csv(text: &str) -> Result<Vec<Sample>, ReplayError> {
     Ok(out)
 }
 
+/// Extracts the report bytes from one JSON line of `sensor stream --raw` (`tools/sensor/`):
+/// the hex string of the `"report"` key. Returns `None` for lines without a valid report.
+#[must_use]
+pub fn parse_sensor_line(line: &str) -> Option<Vec<u8>> {
+    let start = line.find("\"report\"")? + "\"report\"".len();
+    let rest = line[start..]
+        .trim_start()
+        .strip_prefix(':')?
+        .trim_start()
+        .strip_prefix('"')?;
+    let hex = &rest[..rest.find('"')?];
+    if hex.len() % 2 != 0 {
+        return None;
+    }
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sensor_line() {
+        let line = r#"{"ts": "x", "value": {"x": 1.0}, "raw": {"a": 1}, "report": "0115ff00"}"#;
+        assert_eq!(parse_sensor_line(line), Some(vec![0x01, 0x15, 0xff, 0x00]));
+        assert_eq!(parse_sensor_line(r#"{"report": "0g"}"#), None);
+        assert_eq!(parse_sensor_line("{}"), None);
+    }
 
     #[test]
     fn plain_format() {
