@@ -9,7 +9,7 @@
 
 All local, no account, no cloud.
 
-> **Status: preview (0.1.0).** The USB protocol is understood and documented ([`docs/protocol.md`](docs/protocol.md)). The program `discgym` has a live view (window and text) and sets up access to the board on Linux. **Not in 0.1.0 yet:** recording with analysis (M3), history (M4), joystick mode (M5) and games (M6), see [`docs/roadmap.md`](docs/roadmap.md). Windows builds are **experimental and untested** on the board.
+> **Status: preview (0.1.0).** The USB protocol is understood and documented ([`docs/protocol.md`](docs/protocol.md)). The program `discgym` has a live view (window and text), tested on the board on Linux, and sets up access to the board on Linux (being reworked; to be host-tested again). **Not in 0.1.0 yet:** recording with analysis (M3), history (M4), joystick mode (M5) and games (M6), see [`docs/roadmap.md`](docs/roadmap.md). Windows builds are **experimental and untested** on the board. What was tested where: [`docs/testing.md`](docs/testing.md).
 
 ## Looking for software for the MFT Challenge Disc USB?
 
@@ -36,8 +36,9 @@ It does **not** offer exercise programmes, and it is **not** meant to replace th
 | Feature | Linux | Windows | Where |
 |---|---|---|---|
 | Detect the board, read tilt in degrees | ✅ | 🧪 | `discgym`, `tools/` (Python) |
-| Access to the board without root | ✅ | not needed | `discgym system install` or the "System" section of the window |
-| Record raw data (CSV), replay recordings | ✅ | 🚧 | `tools/mft_probe.py`, `tools/mft_guided.py`; replay also in `discgym` |
+| Access to the board without root | 🧪 | not needed | `discgym system install` or the "System" section of the window; the previous version was host-tested, the reworked one in 0.1.0 is pending a host test |
+| Record raw data (CSV) | ✅ | ❌ | `tools/mft_probe.py`, `tools/mft_guided.py` (Linux only) |
+| Replay recordings | ✅ | 🧪 | `discgym replay`, `discgym --replay`; the Python tools with `--replay` |
 | JSON output for scripts | ✅ | ❌ | `tools/sensor/` |
 | Live view (window) | ✅ | 🧪 | `discgym` (milestone M2); Linux tested on the board by hand, Windows builds but is untested |
 | Recording with analysis | 🚧 | 🚧 | M3 |
@@ -45,7 +46,7 @@ It does **not** offer exercise programmes, and it is **not** meant to replace th
 | Joystick mode (virtual gamepad) | 🚧 | 🚧 | M5 |
 | Tilt games | 🚧 | 🚧 | M6 |
 
-✅ works · 🧪 implemented, untested on the board · 🚧 planned · ❌ not supported. Milestones: [`docs/roadmap.md`](docs/roadmap.md).
+✅ works (see the [rule and host test log](docs/testing.md)) · 🧪 implemented, not yet host-tested on this platform · 🚧 planned · ❌ not supported. Milestones: [`docs/roadmap.md`](docs/roadmap.md).
 
 ## The device
 
@@ -58,29 +59,44 @@ It does **not** offer exercise programmes, and it is **not** meant to replace th
 
 Details, evidence and conversion to degrees: [`docs/protocol.md`](docs/protocol.md).
 
+## Requirements
+
+- **x86_64** PC with Linux or Windows (Windows: experimental).
+- **Linux:** glibc ≥ 2.35 (e.g. Debian 12, Ubuntu 22.04 or newer); Wayland or X11. The release binary is built in a Debian 12 container, and the release workflow checks this glibc floor before the release is created.
+- **Graphics:** a GPU with a working **Vulkan** driver (Linux) or **DirectX 12 or Vulkan** (Windows). There is no OpenGL fallback, so virtual machines and old computers may fail to open the window. The text view `discgym live` works without a GPU.
+- The board: MFT Challenge Disc, USB version (`17b5:0010`).
+
 ## Getting started (release download)
 
 1. Download the archive for your system from [GitHub Releases](https://github.com/paulklima/open-discgym/releases), together with `SHA256SUMS`:
-   - Linux (x86_64, glibc ≥ 2.35: Debian 12, Ubuntu 22.04 or newer): `discgym-v0.1.0-x86_64-unknown-linux-gnu.tar.gz`
+   - Linux: `discgym-v0.1.0-x86_64-unknown-linux-gnu.tar.gz`
    - Windows (**experimental, untested on the board**): `discgym-v0.1.0-x86_64-pc-windows-msvc.zip`
 2. Verify the download (in the download folder): `sha256sum --ignore-missing -c SHA256SUMS` (Linux) or `Get-FileHash <archive>` in PowerShell and compare with the line in `SHA256SUMS` (Windows).
 3. Extract it and change into the folder: `tar -xzf discgym-v0.1.0-x86_64-unknown-linux-gnu.tar.gz && cd discgym-v0.1.0-x86_64-unknown-linux-gnu` (Linux), or "Extract all" (Windows, then run `discgym.exe` from that folder).
 4. **Linux, once:** let your user read the board without root:
    ```bash
-   ./discgym system install     # installs a udev rule, asks for your sudo password; no re-plug needed
+   ./discgym system install     # installs a udev rule, asks for your sudo password; usually no re-plug needed
    ./discgym system status      # check: "up to date" and "readable by <you>"
    ```
    It prints every command before running it (`--dry-run` only prints). `./discgym system uninstall` removes the rule again. The live view window can do the same in its "System" section (password dialog via `pkexec`).
-   **Windows:** nothing to set up, the board needs no driver.
+   This was host-tested in its previous version; the reworked version in 0.1.0 still needs a host test (🧪, see [`docs/testing.md`](docs/testing.md)). The temporary alternative without a permanent rule is `tools/sensor/grant-access.sh` from the source tree.
+   **Windows:** nothing to set up, the board needs no driver. The `.exe` is not signed, so Windows SmartScreen may show "Windows protected your PC": choose "More info" → "Run anyway" only if the checksum from step 2 matched.
 5. Start it:
    ```bash
    ./discgym                         # live view window (R recalibrates, Esc quits)
    ./discgym live                    # text view in the terminal (Ctrl+C ends)
-   ./discgym --replay recording.csv  # window for a recording, without a board
+   ./discgym --replay recording.csv  # window for a recording, without a board (the archive has no recordings;
+                                     # e.g. take one from recordings/ in the repository)
    ./discgym --help                  # all commands
    ```
 
 0.1.0 is a **preview**: it shows the board live. Recording with analysis (M3), history (M4), joystick mode (M5) and games (M6) come later.
+
+## Problems?
+
+- Bugs and questions: [GitHub issues](https://github.com/paulklima/open-discgym/issues). Please leave out personal or health details.
+- Security issues: privately, see [`SECURITY.md`](SECURITY.md); not as a public issue.
+- If the window does not open, try the text view `discgym live` and include the error message and your graphics setup in the issue.
 
 ## Quick start for developers (Linux, from the source tree)
 
@@ -117,7 +133,7 @@ Tilt the board **by hand** while testing software. Never stand on it for softwar
 | `Makefile` | build targets (`make` lists them); every target runs with nice level 10 |
 | `scripts/check.sh` | runs all checks (Rust and Python), the same as CI |
 | `recordings/` | raw recordings of the board, tilted by hand, used as test fixtures |
-| `docs/` | [protocol](docs/protocol.md), [architecture](docs/architecture.md), [roadmap](docs/roadmap.md), [applications](docs/applications.md), [research](docs/research.md) |
+| `docs/` | [protocol](docs/protocol.md), [architecture](docs/architecture.md), [roadmap](docs/roadmap.md), [applications](docs/applications.md), [research](docs/research.md), [testing](docs/testing.md) |
 | `70-mft-challenge-disc.rules` | udev rule for access without root; embedded in `discgym` and installed by `discgym system install` |
 
 ## Safety

@@ -6,6 +6,15 @@ use discgym_core::{Frame, Pipeline, PipelineParams, Status, Tilt};
 
 use crate::view::{RateMeter, Trace};
 
+/// How a source ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum End {
+    /// After saying why (end of a recording or of stdin).
+    Normal,
+    /// Without saying why: its thread died.
+    Failed,
+}
+
 /// Everything the live view shows, updated from the source events.
 #[derive(Debug, Clone)]
 pub(crate) struct LiveState {
@@ -15,16 +24,22 @@ pub(crate) struct LiveState {
     pub(crate) source: String,
     /// Reason from the last `Disconnected`, cleared on `Connected`.
     pub(crate) disconnected: Option<String>,
-    /// The source closed its channel (end of a recording or of stdin).
-    pub(crate) ended: bool,
+    /// The source closed its channel (end of a recording or of stdin), and how.
+    pub(crate) ended: Option<End>,
+    /// The source plays a recording (set by whoever started it, not read from its name).
+    pub(crate) replay: bool,
+    /// The last event was a `Disconnected` (a source says why before it ends).
+    said_goodbye: bool,
     /// Last processed report of the current connection.
     pub(crate) last: Option<Frame>,
     /// Shock reports since the start.
     pub(crate) shocks: u64,
     /// Time of the last shock report (source clock).
     pub(crate) last_shock_s: Option<f64>,
-    /// Last report that could not be processed.
+    /// Last report of the current connection that could not be processed.
     pub(crate) last_error: Option<String>,
+    /// Reports that could not be processed (skipped) since the start.
+    pub(crate) bad_reports: u64,
     trace: Trace,
     rate: RateMeter,
     now_s: f64,
@@ -36,11 +51,14 @@ impl Default for LiveState {
             pipeline: Pipeline::new(PipelineParams::default()),
             source: "waiting for the source".into(),
             disconnected: None,
-            ended: false,
+            ended: None,
+            replay: false,
+            said_goodbye: false,
             last: None,
             shocks: 0,
             last_shock_s: None,
             last_error: None,
+            bad_reports: 0,
             trace: Trace::default(),
             rate: RateMeter::default(),
             now_s: 0.0,
@@ -51,6 +69,7 @@ impl Default for LiveState {
 impl LiveState {
     /// Processes one event of the source.
     pub(crate) fn handle(&mut self, event: SourceEvent) {
+        self.said_goodbye = matches!(event, SourceEvent::Disconnected(_));
         match event {
             SourceEvent::Connected(what) => {
                 // A new connection starts a new pipeline: its first report is stale.
@@ -58,6 +77,7 @@ impl LiveState {
                 self.source = what;
                 self.disconnected = None;
                 self.last = None;
+                self.last_error = None;
                 self.trace.clear();
                 self.rate.clear();
             }
@@ -75,15 +95,33 @@ impl LiveState {
                         self.last = Some(f);
                     }
                     Ok(None) => {}
-                    Err(e) => self.last_error = Some(e.to_string()),
+                    Err(e) => {
+                        self.bad_reports += 1;
+                        self.last_error = Some(e.to_string());
+                    }
                 }
             }
         }
     }
 
-    /// The source closed its channel.
+    /// A live state for a source that plays a recording (`replay`) or not.
+    pub(crate) fn new(replay: bool) -> Self {
+        Self {
+            replay,
+            ..Self::default()
+        }
+    }
+
+    /// The source closed its channel. Without a `Disconnected` just before, it stopped
+    /// unexpectedly ([`End::Failed`]).
     pub(crate) fn end(&mut self) {
-        self.ended = true;
+        if self.ended.is_none() {
+            self.ended = Some(if self.said_goodbye {
+                End::Normal
+            } else {
+                End::Failed
+            });
+        }
     }
 
     /// Advances the clock to `now_s` (source clock): ages the trace and the rate meter.
@@ -211,8 +249,41 @@ mod tests {
             time_s: t + 0.033,
         });
         assert!(s.last_error.is_some());
+        assert_eq!(s.bad_reports, 1);
+        s.handle(SourceEvent::Disconnected("end of recording".into()));
         s.end();
-        assert!(s.ended);
+        assert_eq!(s.ended, Some(End::Normal));
+        s.end();
+        assert_eq!(
+            s.ended,
+            Some(End::Normal),
+            "ending twice keeps the first verdict"
+        );
+    }
+
+    #[test]
+    fn bad_report_is_cleared_on_reconnect_but_counted() {
+        let mut s = LiveState::default();
+        s.handle(SourceEvent::Connected("a".into()));
+        s.handle(SourceEvent::Report {
+            data: vec![0; 3],
+            time_s: 0.0,
+        });
+        assert!(s.last_error.is_some());
+        s.handle(SourceEvent::Connected("b".into()));
+        assert_eq!(s.last_error, None);
+        assert_eq!(s.bad_reports, 1);
+    }
+
+    #[test]
+    fn source_ending_without_a_reason_has_failed() {
+        let mut s = LiveState::new(true);
+        assert!(s.replay);
+        s.handle(SourceEvent::Connected("replay x".into()));
+        feed_level(&mut s, 0.0, 3);
+        s.end();
+        assert_eq!(s.ended, Some(End::Failed));
+        assert!(!LiveState::default().replay);
     }
 
     #[test]

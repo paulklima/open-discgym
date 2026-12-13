@@ -74,5 +74,18 @@ mod tests {
         fn monotonic_in_a(a in -1000i16..1000, d in 1i16..100) {
             prop_assert!(Tilt::from_raw(&raw(a + d, 0)).y_deg >= Tilt::from_raw(&raw(a, 0)).y_deg);
         }
+
+        #[test]
+        fn x_falls_as_b_rises(b in -1000i16..1000, d in 1i16..100) {
+            // b rises when the left side goes down, x is positive when the right side goes down
+            prop_assert!(Tilt::from_raw(&raw(0, b + d)).x_deg <= Tilt::from_raw(&raw(0, b)).x_deg);
+        }
+
+        #[test]
+        fn signs_follow_the_side_that_goes_down(a: i16, b: i16) {
+            let t = Tilt::from_raw(&raw(a, b));
+            prop_assert_eq!(t.y_deg > 0.0, f64::from(a) > A_0G);
+            prop_assert_eq!(t.x_deg > 0.0, f64::from(b) < B_0G);
+        }
     }
 }
