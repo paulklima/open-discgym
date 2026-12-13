@@ -28,4 +28,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A permission error on Linux points to `discgym system install` (and in the window to the "System" section); `tools/sensor/grant-access.sh` stays the temporary alternative.
 - The udev rule file starts with a "Managed by open-discgym" line and names `discgym system` instead of the removed shell script.
+- Release binaries are fully stripped (`strip = true`): Linux 62 → 43 MB, Windows (gnu) 54 → 37 MB.
 - Removed `tools/system/system-config.sh` and the `make system-*` targets (replaced by `discgym system`; never released).
