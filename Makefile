@@ -2,26 +2,33 @@
 #
 # Every target runs with a lower CPU priority (nice level 10), so the machine stays
 # usable while building. Override: `make NICE= build` (normal priority) or `make NICE_LEVEL=15 ...`.
+#
+# Build container: when a tool is missing on this machine, every target runs in the build
+# container (container/Containerfile, via scripts/in-container.sh), so the host only needs
+# podman or docker. Force it with `make CONTAINER=1 ...`, or run natively with `CONTAINER=0`.
 
 NICE_LEVEL ?= 10
 NICE       ?= nice -n $(NICE_LEVEL)
-CARGO      := $(NICE) cargo
-PYTHON     := $(NICE) python3
-# ruff is in the development sandbox; on a host without it, ruff steps are skipped with a warning (as in scripts/check.sh).
-RUFF       = $(if $(shell command -v ruff),$(NICE) ruff,@echo "warning: ruff not installed, skipped: ruff")
+TOOLS      := cargo cargo-deny cargo-about cargo-cyclonedx ruff x86_64-w64-mingw32-gcc
+CONTAINER  ?= $(if $(DISCGYM_BUILD_CONTAINER),0,$(if $(strip $(foreach t,$(TOOLS),$(if $(shell command -v $(t)),,$(t)))),1,0))
+IN         := $(if $(filter 1,$(CONTAINER)),scripts/in-container.sh)
+CARGO      := $(IN) $(NICE) cargo
+PYTHON     := $(IN) $(NICE) python3
+# Natively without ruff, ruff steps are skipped with a warning (as in scripts/check.sh).
+RUFF       = $(if $(IN)$(shell command -v ruff),$(IN) $(NICE) ruff,@echo "warning: ruff not installed, skipped: ruff")
 WIN_TARGET := x86_64-pc-windows-gnu
 RECORDING  ?= recordings/stops-20261211-174455.csv
 
 .DEFAULT_GOAL := help
 .PHONY: help check fmt fmt-check lint test test-rust test-python deny build release windows \
-        run-replay dist golden filter-study clean
+        run-replay dist golden filter-study clean container shell
 
 help: ## show this list
-	@echo "open-discgym - make targets (all run with nice level $(NICE_LEVEL)):"
+	@echo "open-discgym - make targets (all run with nice level $(NICE_LEVEL)$(if $(IN), in the build container)):"
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
 
 check: ## all checks, the same as CI (fmt, clippy, tests, deny, ruff, pytest)
-	$(NICE) scripts/check.sh
+	$(IN) $(NICE) scripts/check.sh
 
 fmt: ## format Rust and Python code
 	$(CARGO) fmt --all
@@ -59,7 +66,7 @@ run-replay: ## replay a recording: make run-replay RECORDING=recordings/<file>.c
 	$(CARGO) run --locked -p discgym -- replay $(RECORDING)
 
 dist: ## local release dry run: archives, licences, SBOM, SHA256SUMS in dist/
-	$(NICE) scripts/release-local.sh
+	$(IN) $(NICE) scripts/release-local.sh
 
 golden: ## regenerate the Rust golden values from the Python reference
 	$(PYTHON) crates/discgym-core/tests/data/make_golden.py
@@ -70,3 +77,9 @@ filter-study: ## rerun the filter study (table + docs/img/filter-study.png)
 clean: ## remove build output (target/, dist/)
 	$(CARGO) clean
 	rm -rf dist
+
+container: ## build or update the build container image (needs podman or docker)
+	scripts/in-container.sh true
+
+shell: ## open a shell in the build container
+	scripts/in-container.sh bash

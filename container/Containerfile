@@ -1,0 +1,68 @@
+# Build container: everything `make` needs, so a host only needs podman or docker.
+# Used by scripts/in-container.sh; versions are passed in from rust-toolchain.toml and
+# the pins in .casket/config.toml (single source), every download is checked against
+# its published .sha256.
+#
+# Debian 12 on purpose: its older glibc (2.36) keeps the Linux binary runnable on older
+# distributions, and its Python 3.11 is the oldest version the tools support.
+FROM docker.io/library/debian:12-slim
+
+ARG RUST_VERSION
+ARG CARGO_DENY_VERSION
+ARG CARGO_ABOUT_VERSION
+ARG CARGO_CYCLONEDX_VERSION
+ARG RUFF_VERSION
+
+# Linux dev headers (Bevy windowing, udev), the Windows cross linker (mingw-w64), Python
+# for tools/, tests/ and the analysis scripts (make golden, make filter-study).
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        ca-certificates curl xz-utils git \
+        build-essential pkg-config libudev-dev libwayland-dev libxkbcommon-dev \
+        mingw-w64 \
+        python3 python3-pytest python3-numpy python3-scipy python3-matplotlib \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV PATH=/opt/rust/bin:/opt/tools/bin:$PATH \
+    CARGO_HOME=/cargo \
+    DISCGYM_BUILD_CONTAINER=1
+
+# Rust: official standalone packages (host toolchain + Windows std).
+RUN set -eu; \
+    test -n "${RUST_VERSION}"; \
+    dist="https://static.rust-lang.org/dist"; \
+    mkdir /tmp/rust && cd /tmp/rust; \
+    for pkg in "rust-${RUST_VERSION}-x86_64-unknown-linux-gnu" "rust-std-${RUST_VERSION}-x86_64-pc-windows-gnu"; do \
+        curl -fsSL --proto '=https' --tlsv1.2 -o "${pkg}.tar.xz" "${dist}/${pkg}.tar.xz"; \
+        curl -fsSL --proto '=https' --tlsv1.2 -o "${pkg}.tar.xz.sha256" "${dist}/${pkg}.tar.xz.sha256"; \
+        sha256sum -c "${pkg}.tar.xz.sha256"; \
+        tar -xJf "${pkg}.tar.xz"; \
+        "./${pkg}/install.sh" --prefix=/opt/rust --disable-ldconfig \
+            --without=rust-docs,rust-docs-json-preview,llvm-tools-preview,llvm-bitcode-linker-preview,rust-analysis-x86_64-unknown-linux-gnu,rust-analyzer-preview; \
+    done; \
+    cd / && rm -rf /tmp/rust /opt/rust/share/doc /opt/rust/share/man; \
+    rustc --version; cargo clippy --version; rustfmt --version
+
+# Release binaries of the dev tools: fetch URL, binary name.
+RUN set -eu; \
+    fetch() { \
+        url="$1"; bin="$2"; asset="${url##*/}"; \
+        mkdir /tmp/fetch && cd /tmp/fetch; \
+        curl -fsSL --proto '=https' --tlsv1.2 -o "${asset}" "${url}"; \
+        curl -fsSL --proto '=https' --tlsv1.2 -o "${asset}.sha256" "${url}.sha256"; \
+        echo "$(cut -d' ' -f1 "${asset}.sha256" | head -n1)  ${asset}" | sha256sum -c -; \
+        tar -xf "${asset}"; \
+        found="$(find . -type f -name "${bin}" | head -n1)"; test -n "${found}"; \
+        install -D -m 0755 "${found}" "/opt/tools/bin/${bin}"; \
+        cd / && rm -rf /tmp/fetch; \
+    }; \
+    gh=https://github.com; \
+    fetch "${gh}/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl.tar.gz" cargo-deny; \
+    fetch "${gh}/EmbarkStudios/cargo-about/releases/download/${CARGO_ABOUT_VERSION}/cargo-about-${CARGO_ABOUT_VERSION}-x86_64-unknown-linux-musl.tar.gz" cargo-about; \
+    fetch "${gh}/CycloneDX/cyclonedx-rust-cargo/releases/download/cargo-cyclonedx-${CARGO_CYCLONEDX_VERSION}/cargo-cyclonedx-x86_64-unknown-linux-gnu.tar.xz" cargo-cyclonedx; \
+    fetch "${gh}/astral-sh/ruff/releases/download/${RUFF_VERSION}/ruff-x86_64-unknown-linux-musl.tar.gz" ruff; \
+    cargo-deny --version; cargo-about --version; cargo-cyclonedx cyclonedx --version; ruff --version
+
+# CARGO_HOME (/cargo) is a bind mount from the host cache, so it must be writable by
+# whatever user the container runs as.
+RUN mkdir -p /cargo && chmod 1777 /cargo
