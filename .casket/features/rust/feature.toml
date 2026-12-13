@@ -11,4 +11,6 @@ package = "rust-lang/rust"
 CARGO_HOME = "/home/nhp/.cargo"
 
 [cache]
-paths = ["~/.cargo/registry", "~/.cargo/git"]
+# The whole CARGO_HOME, so cargo and cargo subcommands (cargo deny) can create
+# their lock files and caches next to registry/ and git/.
+paths = ["~/.cargo"]
