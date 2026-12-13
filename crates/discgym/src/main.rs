@@ -7,33 +7,55 @@
 
 use std::process::ExitCode;
 
-use discgym_core::{RawReport, Tilt, replay};
+use discgym_core::{Pipeline, PipelineParams, Status, replay};
 
 const USAGE: &str = "usage: discgym replay <recording.csv> | discgym --version";
 
 fn summarise(path: &str) -> Result<String, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
     let samples = replay::parse_csv(&text).map_err(|e| format!("{path}: {e}"))?;
-    let mut tilts = Vec::with_capacity(samples.len());
+    let mut pipeline = Pipeline::new(PipelineParams::default());
+    let mut frames = Vec::with_capacity(samples.len());
     for s in &samples {
-        let raw = RawReport::parse(&s.report).map_err(|e| format!("{path}: {e}"))?;
-        tilts.push(Tilt::from_raw(&raw));
+        if let Some(f) = pipeline
+            .push(&s.report, s.time_s)
+            .map_err(|e| format!("{path}: {e}"))?
+        {
+            frames.push(f);
+        }
     }
-    let range = |f: fn(&Tilt) -> f64| {
-        tilts
-            .iter()
-            .map(f)
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| {
-                (lo.min(v), hi.max(v))
-            })
-    };
-    let (x_lo, x_hi) = range(|t| t.x_deg);
-    let (y_lo, y_hi) = range(|t| t.y_deg);
     let duration = samples.last().map_or(0.0, |s| s.time_s) - samples[0].time_s;
-    Ok(format!(
-        "{} reports, {duration:.1} s\nx: {x_lo:+.2}° … {x_hi:+.2}°\ny: {y_lo:+.2}° … {y_hi:+.2}°",
-        samples.len()
-    ))
+    let mut out = format!("{} reports, {duration:.1} s", samples.len());
+    match frames.iter().find(|f| f.status == Status::Ok) {
+        Some(f) => {
+            let z = f.zero.unwrap_or(f.absolute);
+            out += &format!(
+                "\nzero point after {:.2} s: x {:+.2}°, y {:+.2}° (floor tilt)",
+                f.time_s - samples[0].time_s,
+                z.x_deg,
+                z.y_deg
+            );
+            let range = |g: fn(&discgym_core::Frame) -> f64| {
+                frames
+                    .iter()
+                    .filter(|f| f.status == Status::Ok && !f.shock)
+                    .map(g)
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| {
+                        (lo.min(v), hi.max(v))
+                    })
+            };
+            let (x_lo, x_hi) = range(|f| f.deg.x_deg);
+            let (y_lo, y_hi) = range(|f| f.deg.y_deg);
+            out += &format!("\nx: {x_lo:+.2}° … {x_hi:+.2}° (relative to zero, shocks excluded)");
+            out += &format!("\ny: {y_lo:+.2}° … {y_hi:+.2}°");
+        }
+        None => out += "\nno zero point: the board never lay still and level for 0.67 s",
+    }
+    out += &format!(
+        "\nshock reports: {}",
+        frames.iter().filter(|f| f.shock).count()
+    );
+    Ok(out)
 }
 
 fn main() -> ExitCode {
