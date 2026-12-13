@@ -67,6 +67,7 @@ An agent in a sandbox or container sees **no USB device**. Therefore:
 | `tools/sensor/` | read-only host tool with JSON output (`info`, `read`, `stream`); `grant-access.sh` for temporary access |
 | `crates/` | Rust workspace: `discgym-core` (no GUI), `discgym` (application) |
 | `tests/` | pytest suite, runs without hardware |
+| `Makefile` | build targets for humans (`make help`), nice level 10 |
 | `scripts/check.sh` | all checks (fmt, clippy, tests, deny, ruff, pytest), same as CI |
 | `recordings/` | raw recordings (hand-tilted) used as fixtures |
 | `docs/` | protocol, architecture, roadmap, applications, research |

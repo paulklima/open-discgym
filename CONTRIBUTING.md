@@ -22,8 +22,10 @@ Thanks for your interest! open-discgym is free software for the USB version of t
 Run all checks locally before opening a pull request:
 
 ```sh
-scripts/check.sh
+make check        # or: scripts/check.sh
 ```
+
+`make` lists all targets (build, windows, dist, …). They run with nice level 10 so the machine stays responsive; `make NICE= <target>` runs at normal priority.
 
 It runs `cargo fmt`, `cargo clippy -D warnings`, `cargo test`, `cargo deny`, `ruff` and `pytest`, the same as CI. Tools that are not installed are skipped with a warning; CI runs them all.
 

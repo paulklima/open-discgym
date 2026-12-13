@@ -84,6 +84,7 @@ Tilt the board **by hand** while testing software. Never stand on it for softwar
 | `tools/sensor/` | `sensor info/read/stream`: JSON output for scripts and sandboxed agents ([README](tools/sensor/README.md)) |
 | `crates/` | Rust workspace: `discgym-core` (protocol, tilt, replay) and the `discgym` application (in development) |
 | `tests/` | Python tests without hardware (`python3 -m pytest tests/`) |
+| `Makefile` | build targets (`make` lists them); every target runs with nice level 10 |
 | `scripts/check.sh` | runs all checks (Rust and Python), the same as CI |
 | `recordings/` | raw recordings of the board, tilted by hand, used as test fixtures |
 | `docs/` | [protocol](docs/protocol.md), [architecture](docs/architecture.md), [roadmap](docs/roadmap.md), [applications](docs/applications.md), [research](docs/research.md) |
