@@ -40,7 +40,7 @@ It does **not** offer exercise programmes, and it is **not** meant to replace th
 | JSON output for scripts | ✅ | ❌ | `tools/analysis/` | analysis scripts (numpy/scipy), e.g. the [filter study](docs/architecture.md#filter-for-the-live-signal-study-2026-12-13) |
 | `tools/system/` | `system-config.sh install / status / uninstall`: manages the system configuration (udev rule) |
 | `tools/sensor/` |
-| Live view (window) | 🧪 | 🧪 | `discgym` (milestone M2): implemented, not yet tested on the board |
+| Live view (window) | ✅ | 🧪 | `discgym` (milestone M2); Linux tested on the board by hand, Windows builds but is untested |
 | Recording with analysis | 🚧 | 🚧 | M3 |
 | History chart / PDF | 🚧 | 🚧 | M4 |
 | Joystick mode (virtual gamepad) | 🚧 | 🚧 | M5 |

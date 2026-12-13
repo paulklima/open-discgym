@@ -230,6 +230,17 @@ fn target(ui: &mut egui::Ui, live: &LiveState) {
         );
     }
 
+    // Replay: say clearly that the dot shows a recording, not the board.
+    if live.source.starts_with("replay") {
+        painter.text(
+            rect.left_top() + egui::vec2(12.0, 12.0),
+            Align2::LEFT_TOP,
+            "REPLAY – shows a recording, not the board",
+            FontId::proportional(22.0),
+            Color32::from_rgb(120, 170, 255),
+        );
+    }
+
     if let Some(msg) = status_message(status, live.disconnected.as_deref()) {
         let galley = painter.layout(
             msg,
