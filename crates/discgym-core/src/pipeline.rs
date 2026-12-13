@@ -12,9 +12,19 @@ use crate::{RawReport, ReportError, Tilt};
 /// hand briefly reads up to 13.2°), so it comes from acceleration: a push, a tap, stepping
 /// off, or the board being lifted.
 ///
-/// Once a zero point exists, the tilt **relative to the zero point** (`deg`) is checked, so
-/// a floor that is not level (the zero search accepts up to ±5°) does not move the stops
-/// towards the threshold. Before that, the absolute tilt is checked.
+/// **Hypothesis (to be checked on the board):** once a zero point exists, the tilt
+/// **relative to the zero point** (`deg`) is checked, so a floor that is not level (the zero
+/// search accepts up to ±5°) does not move the stops towards the threshold. Before that,
+/// the absolute tilt is checked.
+///
+/// Known failure mode: the rule assumes the zero point is the board's rest on its base. If
+/// the zero point is found while the board is held still but tilted on a level floor (e.g.
+/// at −4.5°), the opposite stop (+12.5°) reads 17° relative and is flagged as a shock on
+/// every hit. This is accepted: a false shock at a stop only holds `smooth` at its last
+/// value, which is already near the stop, while a missed real shock would let a spike into
+/// `smooth`. Checking both absolute and relative tilt avoids this case but misses real
+/// shocks on a tilted floor (`tests/pipeline.rs`). Planned board test: calibrate while
+/// holding the board about 4° tilted on a level floor, then hit the opposite stop.
 ///
 /// Hypothesis: taps that stay below this (live test: up to 4.8°, jumps of 3–7° per report)
 /// last only 1–3 reports, are harmless for live use and are not flagged.
@@ -85,6 +95,7 @@ pub struct Pipeline {
     last_filter_s: Option<f64>,
     last_time_s: Option<f64>,
     bad_reports: u64,
+    corrections: Vec<String>,
 }
 
 fn beyond_shock(t: Tilt) -> bool {
@@ -92,15 +103,15 @@ fn beyond_shock(t: Tilt) -> bool {
 }
 
 impl Pipeline {
-    /// A new pipeline without zero point. Invalid parameters are replaced by their
-    /// defaults ([`ZeroParams::sanitized`], [`OneEuroParams::sanitized`]), so this never
-    /// panics.
+    /// A new pipeline without zero point. Invalid parameters are corrected
+    /// ([`ZeroParams::checked`], [`OneEuroParams::checked`]) and the corrections are
+    /// listed in [`Self::param_corrections`], so this never panics.
     #[must_use]
     pub fn new(params: PipelineParams) -> Self {
-        let params = PipelineParams {
-            filter: params.filter.sanitized(),
-            zero: params.zero.sanitized(),
-        };
+        let (filter, mut corrections) = params.filter.checked();
+        let (zero, zero_fixes) = params.zero.checked();
+        corrections.extend(zero_fixes);
+        let params = PipelineParams { filter, zero };
         Self {
             params,
             seq: 0,
@@ -113,7 +124,15 @@ impl Pipeline {
             last_filter_s: None,
             last_time_s: None,
             bad_reports: 0,
+            corrections,
         }
+    }
+
+    /// What [`Self::new`] corrected in the parameters, one message per field; empty if
+    /// they were valid. Show these to whoever configured the parameters.
+    #[must_use]
+    pub fn param_corrections(&self) -> &[String] {
+        &self.corrections
     }
 
     /// The parameters in use (after replacing invalid values).
@@ -150,12 +169,16 @@ impl Pipeline {
     /// (it was waiting in the device buffer) and is discarded.
     ///
     /// Smoothing uses the report times: a gap of about two report periods (a dropped
-    /// report) counts as two periods, and after a gap longer than [`NO_DATA_AFTER_S`] the
-    /// smoothing starts fresh. At a steady 30 Hz this is the plain One-Euro filter.
+    /// report) counts as two periods. The smoothing starts fresh after a gap in the reports
+    /// longer than [`NO_DATA_AFTER_S`], and on the first calm report after a shock that
+    /// lasted longer than that. At a steady 30 Hz this is the plain One-Euro filter. The
+    /// times are receive times, so a report delivered more than half a period late and
+    /// followed by a burst counts as 2 + 1 periods for 2 real ones (a small, short
+    /// overshoot of the filter's step; tested).
     ///
-    /// During a shock `smooth` holds its last value. If there is none yet (first frame,
-    /// after [`Self::recalibrate`], a new zero point or a long gap), `smooth` is the zero
-    /// point itself (0°, 0°) and the shock does not enter the filter.
+    /// During a shock `smooth` holds its last value. If there is none (first frame, after
+    /// [`Self::recalibrate`], a new zero point or a gap in the reports), `smooth` is
+    /// (0°, 0°) and the shock does not enter the filter.
     ///
     /// # Errors
     /// [`ReportError`] if the report has the wrong length (counted in [`Self::bad_reports`]).
@@ -163,6 +186,15 @@ impl Pipeline {
         let raw = RawReport::parse(report).inspect_err(|_| self.bad_reports += 1)?;
         let seq = self.seq;
         self.seq += 1;
+        // a gap in the reports (or a time that is not a number): start the smoothing fresh
+        if let Some(prev) = self.last_time_s
+            && !matches!(
+                (time_s - prev).partial_cmp(&NO_DATA_AFTER_S),
+                Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal)
+            )
+        {
+            self.reset_filter();
+        }
         self.last_time_s = Some(time_s);
         if seq == 0 {
             return Ok(None);
@@ -224,7 +256,8 @@ impl Pipeline {
     }
 
     /// Report periods since the last filter update, rounded so that the jitter of a steady
-    /// 30 Hz stream counts as exactly one period. Resets the filter after a long gap.
+    /// 30 Hz stream counts as exactly one period. Resets the filter if the last update is
+    /// longer than [`NO_DATA_AFTER_S`] ago (a long shock in between).
     fn periods_since_last_filter(&mut self, time_s: f64) -> f64 {
         let Some(last) = self.last_filter_s else {
             return 1.0;
@@ -502,9 +535,132 @@ mod tests {
         };
         let mut p = Pipeline::new(params);
         assert_eq!(p.params(), PipelineParams::default());
+        assert_eq!(
+            p.param_corrections(),
+            [
+                "filter rate_hz 0 is invalid, using 30",
+                "zero window 0 is invalid, using 20"
+            ]
+        );
+        assert_eq!(
+            Pipeline::new(PipelineParams::default())
+                .param_corrections()
+                .len(),
+            0
+        );
+        let huge = Pipeline::new(PipelineParams {
+            zero: ZeroParams {
+                window: usize::MAX,
+                ..ZeroParams::default()
+            },
+            ..PipelineParams::default()
+        });
+        assert_eq!(huge.params().zero.window, crate::zero::MAX_WINDOW);
+        assert_eq!(huge.param_corrections().len(), 1);
         for i in 0..30 {
             p.push(&report(285, 209), f64::from(i) / 30.0).unwrap();
         }
         assert_eq!(p.status_at(1.0), Status::Ok);
+    }
+
+    #[test]
+    fn shock_after_a_gap_in_the_reports_does_not_show_the_old_value() {
+        let mut p = calibrated();
+        for i in 0..10 {
+            p.push(&report(345, 209), 1.0 + f64::from(i) / 30.0)
+                .unwrap();
+        }
+        let f = p.push(&report(1200, 209), 5.0).unwrap().unwrap();
+        assert!(f.shock);
+        assert_eq!(
+            f.smooth,
+            Tilt {
+                x_deg: 0.0,
+                y_deg: 0.0
+            }
+        );
+    }
+
+    #[test]
+    #[allow(clippy::cast_possible_truncation)]
+    fn zero_found_while_tilted_flags_the_opposite_stop() {
+        // Documents the known failure mode of the relative shock rule (SHOCK_TILT_DEG): the
+        // zero point is found at -4.5° on a level floor, then the board is tilted to the
+        // opposite stop at +12.5° (17° relative). The stop is flagged as a shock, and
+        // `smooth` holds the value it had reached on the way, near the stop.
+        let a_at = |deg: f64| (A_0G + A_1G * deg.to_radians().sin()).round() as i16;
+        let mut p = Pipeline::new(PipelineParams::default());
+        let mut t = 0.0;
+        let mut push = |p: &mut Pipeline, deg: f64| {
+            t += 1.0 / 30.0;
+            p.push(&report(a_at(deg), 197), t).unwrap()
+        };
+        for _ in 0..30 {
+            push(&mut p, -4.5);
+        }
+        // tilt by hand to the stop in about 0.5 s, then hold it there
+        let mut frames = Vec::new();
+        for i in 1..=15 {
+            frames.push(push(&mut p, -4.5 + 17.0 * f64::from(i) / 15.0).unwrap());
+        }
+        for _ in 0..15 {
+            frames.push(push(&mut p, 12.5).unwrap());
+        }
+        let last = frames.last().unwrap();
+        assert_eq!(last.status, Status::Ok);
+        assert!((last.zero.unwrap().y_deg + 4.5).abs() < 0.1, "{last:?}");
+        assert!(
+            last.shock && (last.deg.y_deg - 17.0).abs() < 0.1,
+            "{last:?}"
+        );
+        let held = last.smooth.y_deg;
+        let flagged = frames.iter().filter(|f| f.shock).count();
+        assert!(flagged >= 15, "every frame at the stop: {flagged}");
+        assert!(
+            (14.0..=15.0).contains(&held) && (last.deg.y_deg - held) < 3.0,
+            "smooth {held} vs stop {}",
+            last.deg.y_deg
+        );
+    }
+
+    #[test]
+    fn late_report_followed_by_a_burst_overshoots_only_slightly() {
+        // Receive times, documented in `push`: a report delivered 60 ms late and the next
+        // one right after it count as 2 + 1 periods instead of 1 + 1.
+        let step = |late: bool| {
+            let mut p = calibrated();
+            let mut out = Vec::new();
+            for i in 0..20 {
+                let mut t = 1.0 + f64::from(i) / 30.0;
+                if late && i == 5 {
+                    t += 0.06;
+                } else if late && i == 6 {
+                    t = 1.0 + 5.0 / 30.0 + 0.061;
+                }
+                let a = if i < 5 { 285 } else { 345 };
+                out.push(p.push(&report(a, 209), t).unwrap().unwrap().smooth.y_deg);
+            }
+            out
+        };
+        let (regular, late) = (step(false), step(true));
+        let worst = regular
+            .iter()
+            .zip(&late)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f64::max);
+        let target = Tilt::from_raw(&RawReport {
+            a: 345,
+            b: 209,
+            byte4: 0,
+        })
+        .y_deg
+            - Tilt::from_raw(&RawReport {
+                a: 285,
+                b: 209,
+                byte4: 0,
+            })
+            .y_deg;
+        assert!(worst > 0.0 && worst < 0.15 * target, "{worst} of {target}");
+        assert!((regular[19] - late[19]).abs() < 0.01, "converged");
     }
 }

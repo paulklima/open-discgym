@@ -172,7 +172,7 @@ pub fn parse_csv(text: &str) -> Result<Vec<Sample>, ReplayError> {
 #[must_use]
 pub fn parse_sensor_line(line: &str) -> Option<Vec<u8>> {
     let hex = top_level_string(line.trim(), "report")?;
-    if hex.is_empty() || hex.len() % 2 != 0 {
+    if hex.is_empty() || hex.len() % 2 != 0 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
     (0..hex.len())

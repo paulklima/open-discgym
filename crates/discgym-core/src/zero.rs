@@ -19,29 +19,50 @@ pub struct ZeroParams {
     pub max_tilt_deg: f64,
 }
 
+/// Largest accepted [`ZeroParams::window`]: 30 s of reports at 30 Hz.
+pub const MAX_WINDOW: usize = 900;
+
 impl ZeroParams {
-    /// These parameters with every invalid field replaced by its [default](Self::default):
-    /// `window` must be at least 1, `max_spread_deg` and `max_tilt_deg` finite and not
-    /// negative. [`ZeroSearch::new`] applies this.
+    /// These parameters with every invalid field corrected, and one message per correction.
+    /// `window` must be between 1 and [`MAX_WINDOW`] (0 becomes the default, larger values
+    /// are capped), `max_spread_deg` and `max_tilt_deg` finite and not negative (otherwise
+    /// the default).
     #[must_use]
-    pub fn sanitized(self) -> Self {
+    pub fn checked(self) -> (Self, Vec<String>) {
         let d = Self::default();
-        let non_negative = |v: f64, default: f64| {
+        let mut fixes = Vec::new();
+        let window = match self.window {
+            0 => {
+                fixes.push(format!("zero window 0 is invalid, using {}", d.window));
+                d.window
+            }
+            w if w > MAX_WINDOW => {
+                fixes.push(format!("zero window {w} is too large, using {MAX_WINDOW}"));
+                MAX_WINDOW
+            }
+            w => w,
+        };
+        let mut non_negative = |name: &str, v: f64, default: f64| {
             if v.is_finite() && v >= 0.0 {
                 v
             } else {
+                fixes.push(format!("zero {name} {v} is invalid, using {default}"));
                 default
             }
         };
-        Self {
-            window: if self.window == 0 {
-                d.window
-            } else {
-                self.window
-            },
-            max_spread_deg: non_negative(self.max_spread_deg, d.max_spread_deg),
-            max_tilt_deg: non_negative(self.max_tilt_deg, d.max_tilt_deg),
-        }
+        let p = Self {
+            window,
+            max_spread_deg: non_negative("max_spread_deg", self.max_spread_deg, d.max_spread_deg),
+            max_tilt_deg: non_negative("max_tilt_deg", self.max_tilt_deg, d.max_tilt_deg),
+        };
+        (p, fixes)
+    }
+
+    /// These parameters with every invalid field corrected (see [`Self::checked`], which
+    /// also says what was corrected). [`ZeroSearch::new`] applies this.
+    #[must_use]
+    pub fn sanitized(self) -> Self {
+        self.checked().0
     }
 }
 

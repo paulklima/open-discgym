@@ -37,7 +37,7 @@
 //! `Disconnected` and tries to open it again every [`RETRY_EVERY`]. After re-plugging it
 //! sends `Connected` again. The source never writes to the device.
 
-use std::io::BufRead;
+use std::io::{BufRead, Read};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -69,6 +69,10 @@ pub const VENDOR_ID: u16 = 0x17B5;
 pub const PRODUCT_ID: u16 = 0x0010;
 /// How often the HID source tries to open a missing board.
 pub const RETRY_EVERY: Duration = Duration::from_secs(1);
+
+/// Longest line the stdin source keeps; longer lines are skipped (a `sensor` line is
+/// about 300 bytes), so input without newlines cannot grow memory without bound.
+const MAX_LINE: u64 = 64 * 1024;
 
 /// Gap between the last and the first report of a looped replay (one report at 30 Hz).
 const LOOP_GAP: Duration = Duration::from_millis(33);
@@ -331,12 +335,18 @@ fn spawn_lines<R: BufRead>(
         }
         let mut reader = open();
         let mut buf = Vec::new();
+        let mut too_long = false; // inside a line longer than MAX_LINE
         loop {
             buf.clear();
-            match reader.read_until(b'\n', &mut buf) {
+            match (&mut reader).take(MAX_LINE).read_until(b'\n', &mut buf) {
                 Ok(0) => break,
                 Ok(_) => {
-                    if let Some(report) = std::str::from_utf8(&buf).ok().and_then(parse_sensor_line)
+                    let complete = buf.ends_with(b"\n");
+                    let skip = too_long || !complete && buf.len() as u64 == MAX_LINE;
+                    too_long = skip && !complete;
+                    if !skip
+                        && let Some(report) =
+                            std::str::from_utf8(&buf).ok().and_then(parse_sensor_line)
                         && !ctx.report(report)
                     {
                         return;
@@ -558,6 +568,10 @@ mod tests {
         input.extend_from_slice(format!("{{\"report\": \"{report}\"}}\nnot json\n").as_bytes());
         // a line that is not UTF-8 is skipped, not the end of the input
         input.extend_from_slice(b"\xff\xfe\n{\"report\": \"0102\"}\n");
+        // an overlong line (here a valid report followed by padding) is skipped whole
+        input.extend_from_slice(b"{\"report\": \"0303\"}");
+        input.extend(std::iter::repeat_n(b' ', 2 * 64 * 1024 + 10));
+        input.push(b'\n');
         // the last line may lack its newline
         input.extend_from_slice(format!("{{\"report\": \"{report}\"}}").as_bytes());
         let h = spawn_lines("stdin-test", "stdin (test)", move || {

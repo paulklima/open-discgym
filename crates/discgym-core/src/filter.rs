@@ -21,24 +21,47 @@ pub struct OneEuroParams {
 }
 
 impl OneEuroParams {
-    /// These parameters with every invalid field replaced by its [default](Self::default):
-    /// `rate_hz`, `min_cutoff_hz` and `d_cutoff_hz` must be finite and above 0, `beta`
-    /// finite and not negative. [`OneEuro::new`] applies this, so a filter never divides
-    /// by zero, never freezes and never passes the input through unfiltered.
+    /// These parameters with every invalid field replaced by its [default](Self::default),
+    /// and one message per correction: `rate_hz`, `min_cutoff_hz` and `d_cutoff_hz` must be
+    /// finite and above 0, `beta` finite and not negative.
+    #[must_use]
+    pub fn checked(self) -> (Self, Vec<String>) {
+        let d = Self::default();
+        let mut fixes = Vec::new();
+        let mut fix = |name: &str, v: f64, ok: bool, default: f64| {
+            if ok && v.is_finite() {
+                v
+            } else {
+                fixes.push(format!("filter {name} {v} is invalid, using {default}"));
+                default
+            }
+        };
+        let p = Self {
+            rate_hz: fix("rate_hz", self.rate_hz, self.rate_hz > 0.0, d.rate_hz),
+            min_cutoff_hz: fix(
+                "min_cutoff_hz",
+                self.min_cutoff_hz,
+                self.min_cutoff_hz > 0.0,
+                d.min_cutoff_hz,
+            ),
+            beta: fix("beta", self.beta, self.beta >= 0.0, d.beta),
+            d_cutoff_hz: fix(
+                "d_cutoff_hz",
+                self.d_cutoff_hz,
+                self.d_cutoff_hz > 0.0,
+                d.d_cutoff_hz,
+            ),
+        };
+        (p, fixes)
+    }
+
+    /// These parameters with every invalid field replaced by its default (see
+    /// [`Self::checked`], which also says what was corrected). [`OneEuro::new`] applies
+    /// this, so a filter never divides by zero, never freezes and never passes the input
+    /// through unfiltered.
     #[must_use]
     pub fn sanitized(self) -> Self {
-        let d = Self::default();
-        let positive = |v: f64, default: f64| if v.is_finite() && v > 0.0 { v } else { default };
-        Self {
-            rate_hz: positive(self.rate_hz, d.rate_hz),
-            min_cutoff_hz: positive(self.min_cutoff_hz, d.min_cutoff_hz),
-            beta: if self.beta.is_finite() && self.beta >= 0.0 {
-                self.beta
-            } else {
-                d.beta
-            },
-            d_cutoff_hz: positive(self.d_cutoff_hz, d.d_cutoff_hz),
-        }
+        self.checked().0
     }
 }
 
@@ -172,6 +195,16 @@ mod tests {
             d_cutoff_hz: f64::NAN,
         };
         assert_eq!(bad.sanitized(), d);
+        assert_eq!(
+            bad.checked().1,
+            [
+                "filter rate_hz 0 is invalid, using 30",
+                "filter min_cutoff_hz 0 is invalid, using 1.06",
+                "filter beta -1 is invalid, using 1",
+                "filter d_cutoff_hz NaN is invalid, using 1"
+            ]
+        );
+        assert_eq!(d.checked().1, Vec::<String>::new());
         assert_eq!(OneEuro::new(bad).params(), d);
         let ok = OneEuroParams { beta: 0.0, ..d };
         assert_eq!(ok.sanitized(), ok, "beta 0 is valid");
@@ -192,7 +225,7 @@ mod tests {
     }
 
     #[test]
-    fn a_gap_of_two_periods_halves_the_speed_estimate() {
+    fn a_gap_of_two_periods_lowers_the_speed_estimate() {
         // A step after a dropped report moves as far as after two single periods
         // would suggest, not twice as fast.
         let mut one = OneEuro::new(OneEuroParams::default());

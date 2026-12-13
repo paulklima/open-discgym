@@ -173,10 +173,8 @@ mod imp {
             let (reader, mut writer) = std::io::pipe().unwrap();
             let file = File::from(std::os::fd::OwnedFd::from(reader));
             let mut buf = [0u8; 65];
-            // silent: returns after the timeout instead of blocking
-            let t = std::time::Instant::now();
+            // silent: returns (after the timeout, or earlier on a signal) instead of blocking
             assert_eq!(read_with_timeout(&file, &mut buf), Ok(0));
-            assert!(t.elapsed() >= std::time::Duration::from_millis(150));
             writer.write_all(&[7; 64]).unwrap();
             assert_eq!(read_with_timeout(&file, &mut buf), Ok(64));
             drop(writer);
