@@ -126,6 +126,8 @@ One JSON line per report, via UDP to `127.0.0.1`.
 
 - `deg` and `smooth` are **[x, y]** with **x = right positive** and **y = front positive**. On the board that is x = −(b − b₀) and y = +(a − a₀), see [`protocol.md`](protocol.md).
 
+**Other boards (out of scope, YAGNI):** only the USB MFT Challenge Disc is supported. To keep the door open without building for it now, everything device-specific (finding the device, report layout, scaling to degrees, first-report quirk) stays inside the `source` and `core` boundary above, and the rest of the application only sees tilt in degrees with timestamps. No plugin system and no device abstraction beyond that until a second board is actually supported.
+
 ## Comparing filters instead of adopting one
 
 The reference behaviour of the original software is an exponential moving average with weight ¼ (see [`protocol.md`](protocol.md)). That is a **starting point, not a requirement.** In the spike the candidates are compared on the recordings in `recordings/`:
