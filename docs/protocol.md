@@ -24,13 +24,13 @@ This description is our own work, written in our own words.
 
 | | | Status |
 |---|---|---|
-| Class | HID, vendor-defined (usage page `0xFF00`), driver `usbhid` → `/dev/hidrawN` | confirmed (`descriptor.txt`, `probe.txt`) |
+| Class | HID, vendor-defined (usage page `0xFF00`), driver `usbhid` → `/dev/hidrawN` | confirmed (`recordings/descriptor.txt`; driver and hidraw node seen with `tools/mft_probe.py`, output not stored) |
 | Reports | input 64 bytes (EP `0x81`), output 64 bytes (EP `0x02`), no report ID, interval 1 ms | confirmed (`lsusb-v.txt`) |
 | Start | sends **without a start command** | confirmed (all runs) |
 | Writing to the device | **never.** The original software does not write to the device either | reference |
 | Rate | **30.04 Hz**, intervals 32–34 ms. In 22,549 reports there was one gap of 67 ms, i.e. one missing report (`circle`, t = 70.7 s) | confirmed (host clock, 7 files) |
 | Validation | process only reports of full length. There is no checksum and no counter | reference |
-| Dropout | The original software reports "disconnected" after 2 s without a report and tries to reconnect every 10 s. Otherwise it does not check the USB stream and does not pause | reference |
+| Dropout | The original software reports a disconnect after some time without reports and reconnects. Otherwise it does not check the USB stream and does not pause | reference |
 | First report | is stale (already in the buffer) → discard | hypothesis (`tools/mft_guided.py` already discards it) |
 
 ## Input report
@@ -60,7 +60,7 @@ The assumption "c is the gravity axis" is **refuted**.
 
 Status **reference** unless noted otherwise. Described as observed behaviour, as needed to operate the device as intended.
 
-1. **Smoothing:** an exponential low-pass per axis: x += (new − x)/4. At 30 Hz the time constant is about 0.12 s. No further filtering follows. The display samples the latest value 25 times per second; intermediate values are dropped.
+1. **Smoothing:** an exponential low-pass per axis: x += (new − x)/4. At 30 Hz the time constant is about 0.12 s. No further filtering follows.
 2. **Axes:**
    - Screen X comes from −b, screen Y from −a.
    - On the board this means: **tilt right → +X, tilt front → −Y**. Confirmed by `axes`, `stops` and `circle` (direction of rotation matches).
@@ -74,43 +74,32 @@ Status **reference** unless noted otherwise. Described as observed behaviour, as
 5. **Mapping:**
    - The deflection is mapped onto a circle with a factor of 1.1 and clipped radially.
    - No deadzone, no conversion to degrees; only pixels or fractions of the radius.
-6. **Sensitivity:** depending on the mode, the normalised deflection is additionally scaled (×5 in test/balance mode, i.e. the edge is reached at about ±29 raw values or ±2°; ×3 sideways and ×1 front/back in some single-leg modes) and then clipped radially.
+6. **Sensitivity:** depending on the mode, the normalised deflection is additionally scaled and then clipped radially.
 7. **Calibration** (axis swap, sign, range): fixed for the USB sensor. **Only the zero point** is set.
 
 ## Characteristics (raw value units, own trend values)
 
 | | Value | Status |
 |---|---|---|
-| Noise at rest | σ 0.53 (a) and 0.53 (b) raw, about 0.04°. After the ¼ filter: 0.29 / 0.28. White noise | confirmed (`drift`) |
+| Noise at rest | σ 0.53 (a) and 0.53 (b) raw, about 0.04°. After the reference ¼ low-pass: 0.29 / 0.28. White noise | confirmed (`drift`) |
 | Drift | ≤ 0.34 raw values per minute, below 0.03°/min | confirmed (`drift`, 60 s) |
 | Mechanical stops relative to rest | a +147 / −159, b +150 / −155, about ±11° | confirmed (`stops`) |
+| Hitting a stop | the impact reads beyond the stop for a moment. In `live-hand-20261213` (stops hit by hand) readings above 12.5° come in 11 runs of 1–7 consecutive reports; 29 reports between 12.5° and 15° absolute (13 on x, 16 on y), up to 14.9°; 18 axis values above 15°. Not a real tilt of a board lying on the floor | confirmed (`live-hand-20261213`, asin of a/b) |
 | Rest value | moves with the **tilt of the surface**, not due to drift. When the board is rotated it describes a circle of about 21 raw values, about 1.5° | confirmed (`rotate`) |
 | Rest value on a level surface | 284.5 / 209, compared with 0 g at 265 / 196.5. A board-fixed offset of about 1.4° / 0.9°, either mounting position or rest position of the dome | confirmed (`rotate` + `upright`) |
 | Shocks | tapping: b −46 … +28 over 1–2 reports, calm again after about 0.3 s. Pushing: a up to +233 | confirmed (`shock`) |
 
-## Own processing (this project)
+## Background for own processing
 
-Specification for M2/M3.
+What the device data implies for any software that processes it. What open-discgym actually implements (zero point, live smoothing, shock flag, "no data") is described in [`architecture.md`](architecture.md), "Zero point and shocks" and "Filter for the live signal".
 
-**Principles:**
-- discard the first report
-- a/b to degrees via asin (formula above)
-- if the last report is older than 0.5 s → **visibly freeze the display and report "no data"**. The original software does not do this for USB.
-
-**Zero point:**
-- 20 calm reports as in the reference, **plus a position check**. The implemented values (mean within ±5° of level, because floors are not level) are in [`architecture.md`](architecture.md), "Zero point and shocks".
-- Otherwise the hint "board is not level", so the zero point is never set while tilted.
-
-**Live view and joystick:**
-- smoothing: One-Euro instead of the reference's ¼ low-pass (less delay at the same rest noise), see [`architecture.md`](architecture.md), "Filter for the live signal"
-- circular clipping
-- adjustable sensitivity (reference: ×1 / ×5)
-- optional deadzone
-
-**Measurements (M3):**
-- in degrees, zero-phase low-pass fixed and documented, e.g. 2nd-order Butterworth at 3–5 Hz
-- always computed the same way, noise floor reported alongside
-- detect and flag shock peaks (they can exceed the mechanical stop), do not silently smooth them away
+- **First report:** it is stale (hypothesis, see Transport), so discarding it is safe.
+- **Degrees:** asin of a/b with the formula above.
+- **Dropouts:** the board sends at 30 Hz, so a gap of more than a few reports means no data. The reference does not show this for USB.
+- **Zero point:** the reference condition (20 calm reports) only checks stillness. A held tilt also passes it (see the weakness above), so a position check is needed in addition.
+- **Smoothing:** the reference ¼ low-pass is one option; it delays the signal by about 80 ms (filter study in [`architecture.md`](architecture.md)).
+- **Shocks:** the sensor measures acceleration, so pushes, taps and hitting a stop can read beyond the mechanical stop (see Characteristics). They should be detected and flagged, not silently smoothed away.
+- **Measurements:** compute them in degrees, unfiltered or with a fixed, documented zero-phase filter, always the same way, with the noise floor reported alongside.
 
 The values are personal trend values, not norm values.
 
