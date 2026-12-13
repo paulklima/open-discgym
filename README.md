@@ -1,8 +1,21 @@
-# mftdisc: open software for the MFT Challenge Disc
+# open-discgym
 
-Independent, open-source software for the **MFT Challenge Disc** balance board with USB sensor (`17b5:0010`, "Lunatone MFT Sensor"). Goals: read the board's tilt on Linux and Windows, **measure** balance-training trend values (sway, single-leg stance, progress over sessions) and **play** tilt games, all locally and with open raw data.
+**Free, open software for the USB version of the MFT Challenge Disc** balance board (sensor `17b5:0010`, "Lunatone MFT Sensor"), for Linux and Windows:
 
-> **Status:** early. The USB protocol is understood and documented ([`docs/protocol.md`](docs/protocol.md)). The Python tools in `tools/` can read, record and replay the board. The main application (Rust) is being designed, see [`docs/architecture.md`](docs/architecture.md) and [`docs/roadmap.md`](docs/roadmap.md).
+- **live view** of the board's tilt,
+- **recording** with open raw data (CSV) and **analysis** (personal trend values),
+- **tilt games**,
+- **joystick mode:** use the board as a gamepad in other games.
+
+All local, no account, no cloud.
+
+> **Status:** early. The USB protocol is understood and documented ([`docs/protocol.md`](docs/protocol.md)). The Python tools in `tools/` can read, record and replay the board. The main application (Rust, program name `discgym`) is being designed, see [`docs/architecture.md`](docs/architecture.md) and [`docs/roadmap.md`](docs/roadmap.md).
+
+## Looking for software for the MFT Challenge Disc USB?
+
+The official software and documentation are available from the manufacturer's [support page](https://www.mft-bodyteamwork.com/en/support). open-discgym is an independent alternative for the **older USB board**: open source, runs on Linux as well as Windows, keeps all data in plain files and adds a joystick mode.
+
+It does **not** offer exercise programmes, and it is **not** meant to replace the manufacturer's current Bluetooth boards or mobile apps.
 
 > **Not a medical device.** This is training and fitness software. All values are personal trend values, not norms and not diagnoses. What, how long and on which leg someone trains is decided by a physiotherapist or coach, not by this software.
 >
