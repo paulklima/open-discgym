@@ -170,3 +170,12 @@ def test_cli_limits(capsys):
     assert sensor.main(["stream", "--duration", "301"]) == 64
     assert sensor.main(["stream", "--duration", "0"]) == 64
     assert "300" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("argv", [["bogus"], [], ["stream", "--duration", "x"], ["read", "--nope"]])
+def test_cli_usage_error_exit_code(argv, capsys):
+    # argparse would exit with 2, which means "device missing" for this tool.
+    with pytest.raises(SystemExit) as e:
+        sensor.main(argv)
+    assert e.value.code == 64
+    assert "error:" in capsys.readouterr().err
