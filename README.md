@@ -61,7 +61,7 @@ Details, evidence and conversion to degrees: [`docs/protocol.md`](docs/protocol.
 ## Getting started (release download)
 
 1. Download the archive for your system from [GitHub Releases](https://github.com/paulklima/open-discgym/releases), together with `SHA256SUMS`:
-   - Linux: `discgym-v0.1.0-x86_64-unknown-linux-gnu.tar.gz`
+   - Linux (x86_64, glibc ≥ 2.35: Debian 12, Ubuntu 22.04 or newer): `discgym-v0.1.0-x86_64-unknown-linux-gnu.tar.gz`
    - Windows (**experimental, untested on the board**): `discgym-v0.1.0-x86_64-pc-windows-msvc.zip`
 2. Verify the download (in the download folder): `sha256sum --ignore-missing -c SHA256SUMS` (Linux) or `Get-FileHash <archive>` in PowerShell and compare with the line in `SHA256SUMS` (Windows).
 3. Extract it and change into the folder: `tar -xzf discgym-v0.1.0-x86_64-unknown-linux-gnu.tar.gz && cd discgym-v0.1.0-x86_64-unknown-linux-gnu` (Linux), or "Extract all" (Windows, then run `discgym.exe` from that folder).
@@ -94,7 +94,7 @@ cargo run --release -p discgym -- --replay recordings/live-hand-20261213.csv   #
 make                                           # list of build targets (checks, release, dist)
 ```
 
-**Only podman or docker installed?** `make` then runs every target in the build container (`container/Containerfile`: Rust, Windows cross linker, cargo-deny/about/cyclonedx, ruff, Python, all versions pinned). The first run builds the image; `make release` leaves the binary in `target/release/discgym`. `make all` builds and checks everything, `make fresh` starts from zero (`make distclean` removes build output, images and caches).
+**Only podman or docker installed?** `make` then runs every target in the build container (`container/Containerfile`: Rust, Windows cross linker, cargo-deny/about/cyclonedx, ruff, Python, all versions pinned). The first run builds the image; `make release` leaves the binary in `target/release/discgym`, `make dist` builds and verifies release archives in `dist/` (the release workflow builds its Linux binary in the same container). `make all` builds and checks everything, `make fresh` starts from zero (`make distclean` removes build output, images and caches).
 
 Tilt the board **by hand** while testing software. Never stand on it for software tests.
 
