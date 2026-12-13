@@ -18,7 +18,7 @@ open-discgym is **not** a replacement for the vendor's current Bluetooth boards 
 | # | Milestone | Done when … |
 |---|---|---|
 | M1 | **Protocol understood** (done) | [`protocol.md`](protocol.md) describes byte by byte what the board sends (and whether it needs a start command). Tilting forward, backward, left and right can be identified unambiguously in the raw data. The sample rate is known. |
-| M2 | **Core library** | A live view shows the tilt x/y in degrees. Zero-point calibration works. Runs without root on Linux (udev rule) and without a driver on Windows. Tested against recorded raw data, without a board. |
+| M2 | **Core library** (done on Linux, 2026-12-13) | A live view shows the tilt x/y in degrees. Zero-point calibration works. Runs without root on Linux (udev rule) and without a driver on Windows. Tested against recorded raw data, without a board. |
 | M3 | **Recording and analysis** | Start/stop a recording from the live view. Every recording is stored as raw CSV plus one summary row (duration, SD/RMS per axis, path length, mean angular velocity, time in a zone, edge contacts). Definitions documented. |
 | M4 | **History** | One command produces a chart (PNG/PDF) of the summary values over the recordings, e.g. to discuss with a coach or physiotherapist. |
 | M5 | **Joystick mode** | The board appears as a virtual gamepad: Linux via uinput, Windows to be decided (needs a virtual-controller driver). A third-party game such as Neverball can be played with it, with adjustable dead zone and sensitivity. |

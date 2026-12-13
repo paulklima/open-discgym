@@ -8,6 +8,11 @@ accepted = [
     "ISC",
     "Unicode-3.0",
     "Zlib",
+    # MIT without the attribution clause (OSI approved); encase, used by Bevy's renderer.
+    "MIT-0",
+    # Only for the fonts egui bundles (crate epaint_default_fonts), see deny.toml.
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
 ]
 # Only what ships in the binaries.
 ignore-dev-dependencies = true

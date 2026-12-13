@@ -8,6 +8,7 @@
 //! - [`filter`]: One-Euro smoothing for the live signal.
 //! - [`zero`]: zero-point search (still **and** level).
 //! - [`pipeline`]: the whole chain from report bytes to [`Frame`]s.
+//! - [`source`]: background threads delivering reports from the board, a recording or stdin.
 //!
 //! The protocol is described in `docs/protocol.md`.
 
@@ -15,6 +16,7 @@ pub mod filter;
 pub mod pipeline;
 pub mod replay;
 pub mod report;
+pub mod source;
 pub mod tilt;
 pub mod zero;
 

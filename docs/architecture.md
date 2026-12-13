@@ -69,7 +69,7 @@ The existing **Python tools** stay: as reference implementation and **test oracl
 ```
 open-discgym/               (Cargo workspace, open source)
 ├─ crates/discgym-core      library without GUI:
-│                           HID (hidapi) | replay CSV → degrees, zero point (rest + position check),
+│                           source (hidraw | hidapi | replay | stdin) → degrees, zero point (rest + position check),
 │                           low-pass, shock / edge contact / wobble detection, "no data";
 │                           recordings (files), summary values.
 │                           Tested headless against recordings/*.csv
@@ -175,6 +175,32 @@ The reference behaviour of the original software is an exponential moving averag
 - **Zero point:** 20 consecutive reports with a spread ≤ 0.3° per axis **and** a mean within ±5° of level. A still but tilted board (held at a stop, upright) gives the status `not_level` instead of a wrong zero point, which fixes the weakness of the vendor reference (`protocol.md`). Tested on the recordings: found within the first rest phase in `axes`, `stops`, `circle`, `drift` and `shock`; never while the board is held at a stop.
 - **Shock:** tilt beyond 15° on an axis. The mechanical stops are at about ±11–12.5°; hitting a stop by hand reads up to 13.2° for one report (live test 2026-12-13, `recordings/live-hand-20261213.csv`), so this cannot be a real tilt of a board lying on the floor. Measured on the recordings: hitting a stop by hand gives jumps of up to 5.6° per report and taps 3–7°, so the size of a jump cannot separate the two. Taps below 15° (live test: up to 4.8°) are therefore not flagged (**hypothesis:** harmless for live use because they last only 1–3 reports).
 - **No data:** no report for more than 0.5 s.
+
+## Source layer (implemented in `discgym-core`)
+
+`discgym_core::source` reads reports in a background thread and sends events through a channel: `Connected(description)`, `Report { data, time_s }`, `Disconnected(reason)`. `time_s` is on one monotonic clock per source, the same one `SourceHandle::now_s` reads, so it fits `Pipeline::push` and `Pipeline::status_at`. Dropping the handle stops the thread.
+
+- **Board (`spawn_hid`, cargo feature `hid`, on by default):**
+  - Linux: finds the hidraw node in sysfs (`HID_ID` of `17b5:0010`) and opens it **read-only** with std, so the read-only ACL of `tools/sensor/grant-access.sh` is enough (hidapi would open read-write). Windows: hidapi with its native backend.
+  - Never writes to the device.
+  - **Reconnect:** if the board is missing, cannot be opened or disappears, the source sends `Disconnected` and retries every 1 s; after re-plugging it sends `Connected` again. `Disconnected` is repeated only when the reason changes, not on every retry. A permission error names `grant-access.sh` and the udev rule. The ACL of `grant-access.sh` is lost on re-plug, so it must be run again.
+  - **Every `Connected` needs a new `Pipeline`:** the first report after opening is stale and only a fresh pipeline discards it (zero point is searched again).
+- **Recording (`spawn_replay`):** real-time pace from the recorded times, optionally looped; a loop skips the recording's stale first report.
+- **stdin (`spawn_stdin`):** JSON lines of `sensor stream --raw`, for a sandbox without USB access.
+- The HID path is tested with a fake device (reconnect logic) and a fake sysfs tree; on the board it is still to be checked by hand (**hypothesis** until then, as is the Windows path).
+
+## Live view (implemented in `discgym`, M2)
+
+`discgym` without arguments opens the live view window for the board; `discgym --replay <csv>` plays a recording in a loop (explicit forms: `discgym live --window [--replay <csv>]`). The text modes (`live`, `live --replay`, `live --stdin`, `replay`) stay.
+
+- **Stack:** Bevy 0.20 + bevy_egui 0.43, drawn with the egui painter. Bevy runs with `default-features = false` and only what a window with egui needs (`bevy_winit`, `bevy_window`, `bevy_render`, `bevy_core_pipeline`, `bevy_log`, `keyboard`, `mouse`, `std`, `multi_threaded`, `x11`, `wayland`): no audio, 3D, gamepad, Bevy UI or text. bevy_egui without clipboard, URL opening and picking, but with egui's bundled fonts.
+- **Data flow:** a Bevy system drains the source channel with `try_recv` once per frame (never blocks) and feeds `LiveState` (`crates/discgym/src/live_state.rs`): a **new `Pipeline` on every `Connected`**, `status_at(now)` every frame for "no data", shock count, a 2 s trace and the measured report rate. The window keeps updating without focus (`WinitSettings::continuous`), because the board, not the keyboard, is the input.
+- **Display:** target for ±12° with rings every 3°, a level zone (1.5°, display only, not a norm), an edge ring at 11° for the mechanical stop (lights up when the dot reaches it; radial, **hypothesis**), the dot at `smooth` (x right, front tilt **up** on screen), a fading trace of the last 2 s. If the status is not `ok`, the dot is greyed and holds its position and a large message says why (no data with the disconnect reason, calibrating, not level). A shock shows a red ring for 0.5 s; the dot holds because the pipeline holds `smooth`.
+- **Side panel:** source, status, `deg` and `smooth`, zero point, shock count, report rate, "Recalibrate" (also key R), Esc quits, and the safety line "Have something to hold on to. Not a medical device."
+- **Tests:** the pure logic (tilt → screen, trace, rate, status texts, `LiveState` incl. reconnect and a replay of `recordings/live-hand-20261213.csv`) is unit-tested headless. The window itself is checked by hand only; until then it is **untested on the board** (and on Windows).
+- **Linux libraries:** winit's `wayland-dlopen` is on, so libwayland is loaded at run time: the build needs no `libwayland-dev`, and the binary links only libc/libm/libgcc_s (X11 and xkbcommon are loaded at run time anyway).
+- **No display:** on Linux without `WAYLAND_DISPLAY`/`DISPLAY` the program says so and points to the text view instead of panicking.
+- **Size:** the release binary is about 62 MB (43 MB with all symbols stripped), Windows `.exe` 54 MB; reducing it (e.g. `strip = "symbols"`, `opt-level`) is open.
 
 ## Spike
 
