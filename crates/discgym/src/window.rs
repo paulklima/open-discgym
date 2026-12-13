@@ -13,10 +13,10 @@ use bevy::prelude::*;
 use bevy::winit::WinitSettings;
 use bevy_egui::egui::{self, Align2, Color32, FontId, Pos2, Stroke};
 use bevy_egui::{EguiContexts, EguiPlugin, EguiPrimaryContextPass};
-use discgym_core::source::{SourceHandle, is_permission_error};
+use discgym_core::source::{SourceEvent, SourceHandle, is_permission_error};
 use discgym_core::{Status, Tilt};
 
-use crate::live_state::LiveState;
+use crate::live_state::{End, LiveState};
 use crate::system_ui::{self, PERMISSION_HINT, SystemPanel};
 use crate::view::{
     EDGE_DEG, LEVEL_ZONE_DEG, RING_STEP_DEG, SAFETY_LINE, VIEW_RANGE_DEG, alpha_u8, at_edge,
@@ -42,16 +42,42 @@ fn has_display(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> bool {
         .any(|v| var(v).is_some_and(|x| !x.is_empty()))
 }
 
-/// Opens the live view window for `source` and runs until the window is closed or Esc.
-pub(crate) fn run(source: SourceHandle) -> ExitCode {
+/// Whether the window may open here: not as root (Linux), and with a display. Call it
+/// before starting the source, so a refusal does not open the board first.
+///
+/// # Errors
+/// A message for people.
+pub(crate) fn check_can_open() -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    if crate::system::is_root() {
+        return Err(crate::system::ROOT_REFUSED.into());
+    }
     if cfg!(target_os = "linux") && !has_display(|v| std::env::var_os(v)) {
         // winit would panic; say what to do instead.
-        eprintln!(
+        return Err(
             "discgym: no display found (WAYLAND_DISPLAY / DISPLAY not set).\n\
-             The text view works without one: discgym live"
+                    The text view works without one: discgym live"
+                .into(),
         );
-        return ExitCode::FAILURE;
     }
+    Ok(())
+}
+
+/// Printed after a panic in the window, e.g. when `DISPLAY` is set but stale (SSH
+/// without X forwarding), which only winit notices.
+const PANIC_HINT: &str = "discgym: the window stopped with an error (see above). If no window \
+     appeared: check that DISPLAY / WAYLAND_DISPLAY point to a running display; without one \
+     (e.g. over SSH) use the text view: discgym live";
+
+/// Opens the live view window for `source` and runs until the window is closed or Esc.
+/// `replay`: the source plays a recording (shows the REPLAY banner). Call
+/// [`check_can_open`] first.
+pub(crate) fn run(source: SourceHandle, replay: bool) -> ExitCode {
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        default_hook(info);
+        eprintln!("{PANIC_HINT}");
+    }));
     let exit = App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
@@ -65,7 +91,7 @@ pub(crate) fn run(source: SourceHandle) -> ExitCode {
         // The board is the input device: keep updating while the window has no focus.
         .insert_resource(WinitSettings::continuous())
         .insert_resource(Source(Mutex::new(source)))
-        .init_resource::<Live>()
+        .insert_resource(Live(LiveState::new(replay)))
         .init_resource::<SystemPanel>()
         .add_systems(Startup, spawn_camera)
         .add_systems(Update, (poll_source, keys).chain())
@@ -81,15 +107,26 @@ fn spawn_camera(mut commands: Commands) {
     commands.spawn(Camera2d);
 }
 
-/// Drains the source channel without blocking and advances the clock.
-fn poll_source(mut source: ResMut<Source>, mut live: ResMut<Live>) {
+/// Drains the source channel without blocking and advances the clock. A connect or
+/// disconnect makes the System section check its status again (e.g. readable after a
+/// re-plug).
+fn poll_source(
+    mut source: ResMut<Source>,
+    mut live: ResMut<Live>,
+    mut system: ResMut<SystemPanel>,
+) {
     let source = source
         .0
         .get_mut()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     loop {
         match source.events.try_recv() {
-            Ok(event) => live.0.handle(event),
+            Ok(event) => {
+                if !matches!(event, SourceEvent::Report { .. }) {
+                    system.mark_stale();
+                }
+                live.0.handle(event);
+            }
             Err(TryRecvError::Empty) => break,
             Err(TryRecvError::Disconnected) => {
                 live.0.end();
@@ -100,7 +137,8 @@ fn poll_source(mut source: ResMut<Source>, mut live: ResMut<Live>) {
     live.0.tick(source.now_s());
 }
 
-/// R recalibrates, Esc quits.
+/// R recalibrates. Esc closes the System confirmation dialog if it is open, is ignored
+/// while a System action runs (password dialog), and quits otherwise.
 #[expect(
     clippy::needless_pass_by_value,
     reason = "Bevy passes system parameters such as `Res` by value"
@@ -108,12 +146,13 @@ fn poll_source(mut source: ResMut<Source>, mut live: ResMut<Live>) {
 fn keys(
     input: Res<ButtonInput<KeyCode>>,
     mut live: ResMut<Live>,
+    mut system: ResMut<SystemPanel>,
     mut exit: MessageWriter<AppExit>,
 ) {
     if input.just_pressed(KeyCode::KeyR) {
         live.0.recalibrate();
     }
-    if input.just_pressed(KeyCode::Escape) {
+    if input.just_pressed(KeyCode::Escape) && !system.handle_escape() {
         exit.write(AppExit::Success);
     }
 }
@@ -194,8 +233,16 @@ fn side_panel(ui: &mut egui::Ui, live: &mut LiveState, system: &mut SystemPanel)
     } else if let Some(why) = &live.disconnected {
         ui.label(format!("Disconnected: {why}"));
     }
-    if live.ended {
+    if live.ended == Some(End::Failed) {
+        ui.colored_label(
+            Color32::from_rgb(230, 90, 80),
+            "The source stopped unexpectedly.",
+        );
+    } else if live.ended.is_some() {
         ui.label("The source has ended.");
+    }
+    if live.bad_reports > 0 {
+        ui.label(format!("Bad reports skipped: {}", live.bad_reports));
     }
     if let Some(e) = &live.last_error {
         ui.label(format!("Last bad report: {e}"));
@@ -208,7 +255,7 @@ fn side_panel(ui: &mut egui::Ui, live: &mut LiveState, system: &mut SystemPanel)
     {
         live.recalibrate();
     }
-    ui.label("Esc quits.");
+    ui.label("Esc quits (or closes a dialog).");
     ui.separator();
     system_ui::section(ui, system, no_permission(live));
     ui.separator();
@@ -254,7 +301,7 @@ fn target(ui: &mut egui::Ui, live: &LiveState) {
     }
 
     // Replay: say clearly that the dot shows a recording, not the board.
-    if live.source.starts_with("replay") {
+    if live.replay {
         painter.text(
             rect.left_top() + egui::vec2(12.0, 12.0),
             Align2::LEFT_TOP,
