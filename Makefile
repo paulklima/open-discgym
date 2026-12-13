@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # open-discgym - build targets. Run `make` or `make help` for the list.
 #
 # Every target runs with a lower CPU priority (nice level 10), so the machine stays
@@ -9,19 +10,23 @@
 
 NICE_LEVEL ?= 10
 NICE       ?= nice -n $(NICE_LEVEL)
-TOOLS      := cargo cargo-deny cargo-about cargo-cyclonedx ruff x86_64-w64-mingw32-gcc
-CONTAINER  ?= $(if $(DISCGYM_BUILD_CONTAINER),0,$(if $(strip $(foreach t,$(TOOLS),$(if $(shell command -v $(t)),,$(t)))),1,0))
+WIN_TARGET := x86_64-pc-windows-gnu
+# Everything scripts/check.sh and scripts/release-local.sh need; one missing -> container.
+TOOLS      := cargo rustc cargo-deny cargo-about cargo-cyclonedx ruff python3 objdump gzip x86_64-w64-mingw32-gcc
+MISSING     = $(foreach t,$(TOOLS),$(if $(shell command -v $(t)),,$(t))) \
+              $(if $(shell python3 -c 'import pytest' 2>/dev/null && echo ok),,pytest) \
+              $(if $(wildcard $(shell rustc --print sysroot 2>/dev/null)/lib/rustlib/$(WIN_TARGET)),,rust-target:$(WIN_TARGET))
+CONTAINER  ?= $(if $(DISCGYM_BUILD_CONTAINER),0,$(if $(strip $(MISSING)),1,0))
 IN         := $(if $(filter 1,$(CONTAINER)),scripts/in-container.sh)
 CARGO      := $(IN) $(NICE) cargo
 PYTHON     := $(IN) $(NICE) python3
 # Natively without ruff, ruff steps are skipped with a warning (as in scripts/check.sh).
 RUFF       = $(if $(IN)$(shell command -v ruff),$(IN) $(NICE) ruff,@echo "warning: ruff not installed, skipped: ruff")
-WIN_TARGET := x86_64-pc-windows-gnu
 RECORDING  ?= recordings/stops-20261211-174455.csv
 
 .DEFAULT_GOAL := help
 .PHONY: help check fmt fmt-check lint test test-rust test-python deny build release windows \
-        run-replay dist golden filter-study clean distclean all fresh container shell
+        run-replay dist test-gates versions golden filter-study clean distclean all fresh container shell
 
 help: ## show this list
 	@echo "open-discgym - make targets (all run with nice level $(NICE_LEVEL)$(if $(IN), in the build container)):"
@@ -65,8 +70,15 @@ windows: ## optimised Windows build (target/x86_64-pc-windows-gnu/release/discgy
 run-replay: ## replay a recording: make run-replay RECORDING=recordings/<file>.csv
 	$(CARGO) run --locked -p discgym -- replay $(RECORDING)
 
-dist: ## local release dry run: archives, licences, SBOM, SHA256SUMS in dist/
-	$(IN) $(NICE) scripts/release-local.sh
+dist: ## local release dry run: archives, licences, SBOMs, SHA256SUMS in dist/ (VERSION=vX.Y.Z: strict)
+	$(IN) $(NICE) scripts/release-local.sh $(VERSION)
+
+test-gates: ## prove that check.sh, versions.sh and verify-dist.sh fail on bad input
+	$(IN) $(NICE) scripts/test-gates.sh
+
+versions: ## tool versions (single source) and check that every copy agrees
+	$(IN) scripts/versions.sh
+	$(IN) scripts/versions.sh --check
 
 golden: ## regenerate the Rust golden values from the Python reference
 	$(PYTHON) crates/discgym-core/tests/data/make_golden.py
@@ -74,8 +86,7 @@ golden: ## regenerate the Rust golden values from the Python reference
 filter-study: ## rerun the filter study (table + docs/img/filter-study.png)
 	$(PYTHON) tools/analysis/filter_study.py --plot docs/img/filter-study.png
 
-all: ## everything: all checks and tests, Linux binary, Windows build, release dry run (dist/)
-	$(MAKE) release
+all: ## everything: all checks and tests, Linux binary (target/release), Windows build, release dry run (dist/)
 	$(MAKE) dist
 
 fresh: ## from zero: distclean, then all (rebuilds the build image too)

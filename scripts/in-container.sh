@@ -4,7 +4,7 @@
 # podman or docker. Usage: scripts/in-container.sh <command> [args...]
 #   e.g. scripts/in-container.sh cargo build --release
 #
-# - The image is built on first use and rebuilt when the Containerfile or a pinned
+# - The image is built on first use and rebuilt when a file in container/ or a pinned
 #   version changes (tag = hash of both).
 # - The project is mounted at /src, so target/ and dist/ land in the project folder and
 #   belong to the calling user, and no host path (user name) ends up in build output.
