@@ -1,0 +1,6 @@
+# ruff: linter and formatter for the Python tools and tests.
+target-version = "py311"
+line-length = 120
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]

@@ -1,7 +1,6 @@
 """Tests for tools/sensor/sensor.py without a board: reports from recordings/ as fixtures."""
 
 import csv
-import io
 import json
 import math
 import os
@@ -26,7 +25,7 @@ def reports(path=RECORDING, n=None):
 
 
 def test_rest_is_near_zero_degrees():
-    phase, d = next(r for r in reports() if r[0] == "rest")
+    _, d = next(r for r in reports() if r[0] == "rest")
     w = sensor.parse_report(d)
     assert w["raw"]["a"] == sensor.int16_be(d[0], d[1])
     assert abs(w["deg"]["x"]) < 3 and abs(w["deg"]["y"]) < 3
@@ -62,8 +61,13 @@ def fake_sysfs(tmp_path, hid_id="0003:000017B5:00000010"):
     hid = usb / "1-2:1.0" / "0003:17B5:0010.0001"
     hid.mkdir(parents=True)
     (hid / "uevent").write_text(f"HID_ID={hid_id}\nHID_NAME=Lunatone MFT Sensor\nHID_PHYS=usb-0000:00:14.0-2/input0\n")
-    for f, v in (("manufacturer", "Lunatone"), ("product", "MFT Sensor"), ("bcdDevice", "0100"),
-                 ("busnum", "1"), ("devnum", "7")):
+    for f, v in (
+        ("manufacturer", "Lunatone"),
+        ("product", "MFT Sensor"),
+        ("bcdDevice", "0100"),
+        ("busnum", "1"),
+        ("devnum", "7"),
+    ):
         (usb / f).write_text(v + "\n")
     cls = tmp_path / "class"
     (cls / "hidraw3").mkdir(parents=True)
@@ -109,6 +113,7 @@ def pipe_reader(data, timeout=0.2, keep_open=False):
             os.write(w, d)
         if not keep_open:
             os.close(w)
+
     t = threading.Thread(target=write)
     t.start()
     t.join()
@@ -120,7 +125,7 @@ def test_first_report_is_discarded():
     reader, _ = pipe_reader(rs)
     assert reader.report() == rs[1]
     assert reader.report() == rs[2]
-    with pytest.raises(sensor.SensorError) as e:   # writer closed = device gone
+    with pytest.raises(sensor.SensorError) as e:  # writer closed = device gone
         reader.report()
     assert e.value.code == 2
 
