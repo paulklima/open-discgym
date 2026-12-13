@@ -252,6 +252,11 @@ mod tests {
     fn sensor_line_rejects_odd_values() {
         assert_eq!(parse_sensor_line(r#"{"report": ""}"#), None, "empty");
         assert_eq!(
+            parse_sensor_line(r#"{"report": "+f+f"}"#),
+            None,
+            "sign is not hex"
+        );
+        assert_eq!(
             parse_sensor_line(r#"{"report": "012"}"#),
             None,
             "odd length"

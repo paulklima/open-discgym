@@ -19,3 +19,5 @@ target/
 *.cdx.json
 THIRD_PARTY_LICENSES
 dist/
+# Agent worktrees (Claude Code)
+.claude/
