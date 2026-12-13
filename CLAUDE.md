@@ -50,10 +50,10 @@ An agent in a sandbox or container sees **no USB device**. Therefore:
   - Never commit directly to `main`.
 - **Remote:** managed by the repository owner. No `git remote add`, no `push` unless asked.
 - **Python tools** in `tools/` use the standard library only. numpy, scipy and matplotlib are fine for analysis scripts and test oracles. Briefly justify new dependencies.
-- **Rust** (planned, see `docs/architecture.md`):
-  - Cargo workspace with pinned toolchain.
-  - `cargo fmt`, `cargo clippy -D warnings`, tests and `cargo deny`.
-  - SBOM per release.
+- **Rust** (see `docs/architecture.md`, "Engineering standards"):
+  - Cargo workspace with pinned toolchain; run `scripts/check.sh` before every commit.
+  - If the degree conversion changes, regenerate the golden values (`crates/discgym-core/tests/data/make_golden.py`).
+  - SBOM, third-party licences and checksums come from the release workflow.
 - **Paths:** no absolute paths in scripts. Paths are relative to the project folder.
 - **Uncertainty:** mark uncertain things. A byte meaning starts as **hypothesis** in `docs/protocol.md` and becomes "confirmed" only after a targeted test (which movement, which values, which file).
 - **Sources:** cite research sources as Markdown links.
@@ -65,7 +65,9 @@ An agent in a sandbox or container sees **no USB device**. Therefore:
 | `tools/mft_probe.py` | find the device, decode the HID descriptor, read reports and save them as CSV |
 | `tools/mft_guided.py` | guided, labelled recordings for protocol tests (replayable) |
 | `tools/sensor/` | read-only host tool with JSON output (`info`, `read`, `stream`); `grant-access.sh` for temporary access |
+| `crates/` | Rust workspace: `discgym-core` (no GUI), `discgym` (application) |
 | `tests/` | pytest suite, runs without hardware |
+| `scripts/check.sh` | all checks (fmt, clippy, tests, deny, ruff, pytest), same as CI |
 | `recordings/` | raw recordings (hand-tilted) used as fixtures |
 | `docs/` | protocol, architecture, roadmap, applications, research |
 | `.casket/` | development sandbox (casket): image recipe, Rust toolchain feature |

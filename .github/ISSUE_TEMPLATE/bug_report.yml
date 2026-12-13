@@ -1,0 +1,35 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please do **not** include personal or health information.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `discgym --version`, or the git commit
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Linux, Windows, other]
+    validations:
+      required: true
+  - type: textarea
+    id: board
+    attributes:
+      label: Board
+      description: "Linux: output of `python3 tools/mft_probe.py` (remove the serial number). A short raw recording (CSV) helps a lot."
