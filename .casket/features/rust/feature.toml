@@ -1,0 +1,14 @@
+# Rust toolchain (rustc, cargo, clippy, rustfmt) + standard library for
+# x86_64-pc-windows-gnu, without rustup, under the feature prefix.
+# Version: [features.pin.rust] in .casket/config.toml.
+name = "rust"
+
+[upstream]
+kind = "github-release"
+package = "rust-lang/rust"
+
+[provides.env]
+CARGO_HOME = "/home/nhp/.cargo"
+
+[cache]
+paths = ["~/.cargo/registry", "~/.cargo/git"]

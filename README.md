@@ -1,0 +1,72 @@
+# mftdisc: open software for the MFT Challenge Disc
+
+Independent, open-source software for the **MFT Challenge Disc** balance board with USB sensor (`17b5:0010`, "Lunatone MFT Sensor"). Goals: read the board's tilt on Linux and Windows, **measure** balance-training trend values (sway, single-leg stance, progress over sessions) and **play** tilt games, all locally and with open raw data.
+
+> **Status:** early. The USB protocol is understood and documented ([`docs/protocol.md`](docs/protocol.md)). The Python tools in `tools/` can read, record and replay the board. The main application (Rust) is being designed, see [`docs/architecture.md`](docs/architecture.md) and [`docs/roadmap.md`](docs/roadmap.md).
+
+> **Not a medical device.** This is training and fitness software. All values are personal trend values, not norms and not diagnoses. What, how long and on which leg someone trains is decided by a physiotherapist or coach, not by this software.
+>
+> Not affiliated with, endorsed by or supported by the manufacturer. "MFT" and "Challenge Disc" are used only to describe compatibility.
+
+## The device
+
+| | |
+|---|---|
+| Product | MFT Challenge Disc, older USB version (USB-B socket on the sensor housing under the platform) |
+| USB ID | `17b5:0010`, "Lunatone MFT Sensor" |
+| Interface | USB HID, vendor-defined, 64-byte reports at 30 Hz, no start command, no driver needed |
+| Sensor | 2-axis accelerometer; tilt range about ±11° (mechanical stop) |
+
+Details, evidence and conversion to degrees: [`docs/protocol.md`](docs/protocol.md).
+
+## Quick start (Linux, on the machine the board is plugged into)
+
+```bash
+python3 tools/mft_probe.py                     # device, interfaces, driver, hidraw node
+python3 tools/mft_probe.py --descriptor        # HID report descriptor
+python3 tools/mft_probe.py --read 20 --csv recordings/my-tilt.csv
+python3 tools/mft_guided.py --list             # guided recordings (protocol tests)
+```
+
+Tilt the board **by hand** while testing software. Never stand on it for software tests.
+
+**Access without sudo**, choose one:
+- **Permanent:** install the udev rule `70-mft-challenge-disc.rules`. The instructions are in the file.
+- **Temporary:** run `tools/sensor/grant-access.sh`. The access is gone after re-plugging the board.
+
+**Without a board:** every tool can replay the recordings in `recordings/`, e.g. `python3 tools/mft_guided.py axes --replay recordings/tilt-hand.csv --fast`.
+
+## Contents
+
+| Path | |
+|---|---|
+| `tools/mft_probe.py` | find the device, decode the HID descriptor, read reports (stdlib only, read-only) |
+| `tools/mft_guided.py` | guided, labelled recordings for protocol tests (stdlib only) |
+| `tools/sensor/` | `sensor info/read/stream`: JSON output for scripts and sandboxed agents ([README](tools/sensor/README.md)) |
+| `tests/` | tests without hardware (`python3 -m pytest tests/`) |
+| `recordings/` | raw recordings of the board, tilted by hand, used as test fixtures |
+| `docs/` | [protocol](docs/protocol.md), [architecture](docs/architecture.md), [roadmap](docs/roadmap.md), [applications](docs/applications.md), [research](docs/research.md) |
+| `70-mft-challenge-disc.rules` | udev rule for access without root |
+
+## Safety
+
+The manufacturer recommends:
+- barefoot or in sports shoes (not in socks),
+- on firm ground with free space around the board,
+- slow movements, no jumping,
+- observe the maximum load stated by the manufacturer.
+
+## Contributing
+
+Development follows git-flow: `main` holds releases, `develop` is the integration branch, and work happens in `feature/*` branches. Commit messages are in English. Code must be testable without hardware: replay recordings and add tests.
+
+## License
+
+Licensed under either of
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT license ([LICENSE-MIT](LICENSE-MIT))
+
+at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this work by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.

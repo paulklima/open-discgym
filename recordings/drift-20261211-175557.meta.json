@@ -1,0 +1,28 @@
+{
+  "protocol": "drift",
+  "front": "towards the USB cable",
+  "source": "/dev/hidraw7",
+  "kind": "board",
+  "started": "2026-12-11T17:55:57",
+  "remark": "board tilted by hand, no load",
+  "steps": [
+    {
+      "step": 0,
+      "phase": "rest",
+      "instruction": "Leave the board LEVEL, do NOT touch it (do not bump table/floor)",
+      "start": 0.0,
+      "end": 60.0,
+      "reports": 1804
+    }
+  ],
+  "reports": 1804,
+  "duration_s": 60.03,
+  "rate_hz": 30.1,
+  "max_gap_s": 0.034,
+  "check": {
+    "technical_ok": true,
+    "problems": []
+  },
+  "execution_ok": true,
+  "valid": true
+}

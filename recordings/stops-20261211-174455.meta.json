@@ -1,0 +1,92 @@
+{
+  "protocol": "stops",
+  "front": "towards the USB cable",
+  "source": "/dev/hidraw7",
+  "kind": "board",
+  "started": "2026-12-11T17:44:55",
+  "remark": "board tilted by hand, no load",
+  "steps": [
+    {
+      "step": 0,
+      "phase": "rest",
+      "instruction": "Leave the board LEVEL, do NOT touch it",
+      "start": 0.0,
+      "end": 6.0,
+      "reports": 181
+    },
+    {
+      "step": 1,
+      "phase": "front-stop",
+      "instruction": "Tilt by hand to the FRONT (away from you) until the rim touches the floor, and HOLD",
+      "start": 13.3779,
+      "end": 20.3779,
+      "reports": 211
+    },
+    {
+      "step": 2,
+      "phase": "rest",
+      "instruction": "Back to LEVEL, then let go",
+      "start": 20.3779,
+      "end": 25.3779,
+      "reports": 150
+    },
+    {
+      "step": 3,
+      "phase": "back-stop",
+      "instruction": "Tilt by hand to the BACK (towards you) until the rim touches the floor, and HOLD",
+      "start": 34.4835,
+      "end": 41.4835,
+      "reports": 211
+    },
+    {
+      "step": 4,
+      "phase": "rest",
+      "instruction": "Back to LEVEL, then let go",
+      "start": 41.4835,
+      "end": 46.4835,
+      "reports": 150
+    },
+    {
+      "step": 5,
+      "phase": "left-stop",
+      "instruction": "Tilt by hand to the LEFT until the rim touches the floor, and HOLD",
+      "start": 65.4059,
+      "end": 72.4059,
+      "reports": 211
+    },
+    {
+      "step": 6,
+      "phase": "rest",
+      "instruction": "Back to LEVEL, then let go",
+      "start": 72.4059,
+      "end": 77.4059,
+      "reports": 150
+    },
+    {
+      "step": 7,
+      "phase": "right-stop",
+      "instruction": "Tilt by hand to the RIGHT until the rim touches the floor, and HOLD",
+      "start": 91.7024,
+      "end": 98.7024,
+      "reports": 211
+    },
+    {
+      "step": 8,
+      "phase": "rest",
+      "instruction": "Back to LEVEL, then let go",
+      "start": 98.7024,
+      "end": 103.7024,
+      "reports": 150
+    }
+  ],
+  "reports": 3116,
+  "duration_s": 103.72,
+  "rate_hz": 30.0,
+  "max_gap_s": 0.034,
+  "check": {
+    "technical_ok": true,
+    "problems": []
+  },
+  "execution_ok": true,
+  "valid": true
+}

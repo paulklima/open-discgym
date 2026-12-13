@@ -1,0 +1,20 @@
+== hidraw7: report descriptor, 36 bytes
+06 00 ff 09 01 a1 01 09 02 95 40 75 08 26 ff 00 15 00 09 01 81 02 95 40 75 08 26 ff 00 15 00 09 01 91 02 c0
+
+Usage Page 0xff00 Vendor 0xFF00
+Usage 0x1 
+Collection 0x1
+  Usage 0x2 
+  Report Count 64
+  Report Size 8
+  Logical Max 255
+  Logical Min 0
+  Usage 0x1 
+  Input 0x2 (Data, Var, Abs)
+  Report Count 64
+  Report Size 8
+  Logical Max 255
+  Logical Min 0
+  Usage 0x1 
+  Output 0x2 (Data, Var, Abs)
+End Collection

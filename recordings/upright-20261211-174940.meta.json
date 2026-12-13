@@ -1,0 +1,108 @@
+{
+  "protocol": "upright",
+  "front": "towards the USB cable",
+  "source": "/dev/hidraw7",
+  "kind": "board",
+  "started": "2026-12-11T17:49:40",
+  "remark": "board tilted by hand, no load",
+  "steps": [
+    {
+      "step": 0,
+      "phase": "rest",
+      "instruction": "Leave the board LEVEL, do NOT touch it",
+      "start": 0.0,
+      "end": 5.0,
+      "reports": 151
+    },
+    {
+      "step": 1,
+      "phase": "upright-front-down",
+      "instruction": "Hold the board VERTICALLY in your hands, FRONT edge DOWN, keep still",
+      "start": 13.5806,
+      "end": 21.5806,
+      "reports": 241
+    },
+    {
+      "step": 2,
+      "phase": "rest",
+      "instruction": "Lay the board down flat, let go",
+      "start": 21.5806,
+      "end": 26.5806,
+      "reports": 150
+    },
+    {
+      "step": 3,
+      "phase": "upright-back-down",
+      "instruction": "Hold the board VERTICALLY in your hands, BACK edge DOWN, keep still",
+      "start": 38.2451,
+      "end": 46.2451,
+      "reports": 241
+    },
+    {
+      "step": 4,
+      "phase": "rest",
+      "instruction": "Lay the board down flat, let go",
+      "start": 46.2451,
+      "end": 51.2451,
+      "reports": 150
+    },
+    {
+      "step": 5,
+      "phase": "upright-left-down",
+      "instruction": "Hold the board VERTICALLY in your hands, LEFT edge DOWN, keep still",
+      "start": 60.3797,
+      "end": 68.3797,
+      "reports": 241
+    },
+    {
+      "step": 6,
+      "phase": "rest",
+      "instruction": "Lay the board down flat, let go",
+      "start": 68.3797,
+      "end": 73.3797,
+      "reports": 150
+    },
+    {
+      "step": 7,
+      "phase": "upright-right-down",
+      "instruction": "Hold the board VERTICALLY in your hands, RIGHT edge DOWN, keep still",
+      "start": 82.7473,
+      "end": 90.7473,
+      "reports": 241
+    },
+    {
+      "step": 8,
+      "phase": "rest",
+      "instruction": "Lay the board down flat, let go",
+      "start": 90.7473,
+      "end": 95.7473,
+      "reports": 150
+    },
+    {
+      "step": 9,
+      "phase": "upside-down",
+      "instruction": "Hold the board flat UPSIDE DOWN (top side facing down), keep still",
+      "start": 105.349,
+      "end": 113.349,
+      "reports": 241
+    },
+    {
+      "step": 10,
+      "phase": "rest",
+      "instruction": "Lay the board down flat, let go",
+      "start": 113.349,
+      "end": 118.349,
+      "reports": 150
+    }
+  ],
+  "reports": 3556,
+  "duration_s": 118.36,
+  "rate_hz": 30.0,
+  "max_gap_s": 0.034,
+  "check": {
+    "technical_ok": true,
+    "problems": []
+  },
+  "execution_ok": true,
+  "valid": true
+}

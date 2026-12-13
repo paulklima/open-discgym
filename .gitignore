@@ -1,0 +1,16 @@
+# Private material: vendor software, notes, personal data. Never commit.
+private/
+CLAUDE.local.md
+# Vendor binaries, in case they end up elsewhere
+*.exe
+*.dmg
+*.apk
+*.swf
+*.ane
+*.dll
+# Python
+__pycache__/
+.venv/
+.pytest_cache/
+# Rust
+target/

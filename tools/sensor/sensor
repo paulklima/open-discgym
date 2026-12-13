@@ -1,0 +1,3 @@
+#!/bin/sh
+# Runs sensor.py from this folder (program for casket [call.machine.sensor]).
+exec python3 -I "$(dirname "$(readlink -f "$0")")/sensor.py" "$@"

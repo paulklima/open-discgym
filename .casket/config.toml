@@ -1,0 +1,154 @@
+# casket project configuration (.casket/config.toml).
+#
+# Overrides the global config for this project only. Host-only keys are
+# rejected in project config with a parse error; the full key table is in
+# `casket docs config`.
+
+[casket]
+# See: casket docs config
+# Apply a named profile as a defaults layer, or an enforced lockdown; the
+# `--profile NAME` flag wins over this. Project-settable.
+# profile = "restricted"
+
+[resources]
+# See: casket docs config
+# CPUs the sandbox may use, a number in steps of 0.001 (`0.5`, `2`).
+# cpus = 2
+# Memory the sandbox may use, in MiB.
+# memory_mb = 8192
+# Processes the sandbox may run at once.
+# pids = 512
+# Refuse the launch when its backend cannot apply, or its engine does not
+# enforce, a sandbox value set here (default `true`).
+# strict = false
+
+[resources.sidecars]
+# See: casket docs config
+# CPUs each sidecar may use, a number in steps of 0.001 (`0.5`, `2`).
+# cpus = 0.5
+# Memory each sidecar may use, in MiB.
+# memory_mb = 512
+# Processes each sidecar may run at once.
+# pids = 256
+# Refuse the launch when the host engine does not enforce a sidecar value set
+# here or on a sidecar (default `true`).
+# strict = false
+
+[container]
+# See: casket docs network
+# Extra networks to attach the agent container to at startup.
+# networks = ["my-compose-net", "shared-services"]
+
+[ssh.server]
+# See: casket docs ssh
+# Enable the in-sandbox SSH server (key-only auth on container port 2222).
+# enabled = true
+# Paths to SSH public key files for `authorized_keys`.
+# authorized_keys = ["~/.ssh/id_ed25519.pub"]
+
+[ssh.agent]
+# See: casket docs sessions
+# SSH private keys to load into the managed SSH agent.
+# keys = ["~/.ssh/id_ed25519"]
+
+[session]
+# See: casket docs sessions
+# Session kind a plain launch creates: `"attached"` (default) or `"detached"`
+# (ensure a detached session, then connect into it).
+# lifecycle = "detached"
+
+[acp]
+# See: casket docs acp
+# Enable the ACP plane (default false). Acted on only when the primary shackle
+# declares an ACP adapter.
+# enabled = true
+# Which side serves filesystem operations over the bridge (default
+# editor-served; agent-served is the conservative fallback). Enforced
+# host-side by the gate.
+# fs = "agent-served"
+
+[browser]
+# See: casket docs browser
+# Expose the `agent-browser` CLI to the agent. Implies starting Chromium.
+# Defaults to `true` when unset.
+# agent_browser = false
+# Register the `chrome-devtools` MCP server with the agent. Implies starting
+# Chromium. Defaults to `false` when unset.
+# chrome_devtools_mcp = true
+# Default browser viewport applied at bring-up via `agent-browser set viewport
+# <w> <h>`. Accepts `"1920x1080"` or `{ width = 1920, height = 1080 }`.
+# viewport = "1920x1080"
+
+[call]
+# See: casket docs sessions
+# Maximum wall-clock seconds for a box exec. **Off by default.**
+# exec_timeout = 120
+
+[features]
+# See: casket docs features
+# Feature names to compose, in addition to whatever lower layers selected.
+# Project-open and unioned, so every layer contributes and none clobbers
+# another: a global set, a profile default and a project's own feature all
+# survive. A profile that locks this leaf freezes the merged list outright,
+# which is how a fixed set is expressed.
+# enable = ["claude", "browser"]
+# Rust toolchain (.casket/features/rust/), see docs/architecture.md
+enable = ["rust"]
+# Features this project's sandbox image recipe consumes.
+# recipe_requires = ["docker"]
+
+[cache]
+# See: casket docs mounts
+# Guest paths to warm as managed caches. Project-open; unions across layers
+# (identical entries collapse, distinct ones append).
+# paths = ["~/.cargo/registry", "~/.npm"]
+
+[hostname]
+# See: casket docs network
+# The pretty, hash-free label seeding this sandbox's hostname zone.
+# base = "myproject"
+
+# See: casket docs ssh
+# IDE backend configurations keyed by name. One `by_key` strategy applies in
+# every layer: a project/profile entry replaces a same-named one and new names
+# append.
+# [ssh.server.ide.vscode]
+# enabled = true
+
+# See: casket docs config
+# Per-shackle entries keyed by shackle name (`[shackle.ext.<name>]`).
+# [shackle.ext.claude]
+# depends_on = ["hermes"]
+#
+# [shackle.ext.paseo]
+# expose = false
+
+# See: casket docs features
+# Version pins keyed by feature name (`[features.pin.<name>]`). A pin is what
+# a project commits so its feature set is the same on every machine; an
+# unpinned feature runs the version this host settled on, or asks upstream
+# when it has settled none. Project-open and merged per key, so a layer
+# pinning one feature leaves every other layer's pins standing.
+# [features.pin.claude]
+# version = "2.0.14"
+[features.pin.rust]
+version = "1.100.1"
+
+# See: casket docs mounts
+# Extra user mounts. Project-open; merged `by_key` on the guest path.
+# [[mounts]]
+# host = "~/docs"
+# guest = "~/docs"
+# writable = false
+
+# See: casket docs network
+# Host→container port forwards (`[[port_forward]]`), project-open and merged
+# by `union`: identical entries collapse, distinct ones append, and two
+# claiming the same `(bind, host, protocol)` for different containers are
+# reported as a conflict rather than silently resolved.
+# [[port_forward]]
+# host = 4848
+# container = 4848
+# bind = "127.0.0.1"
+# protocol = "tcp"
+

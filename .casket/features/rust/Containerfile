@@ -1,0 +1,45 @@
+# Rust toolchain as a mount feature. Official standalone packages from
+# static.rust-lang.org, each checked against the .sha256 published next to it.
+# The Windows linker (mingw-w64) and the -dev headers come from the project
+# Casket.Containerfile (apt packages cannot be relocated).
+ARG RUST_VERSION
+ARG FEATURE_PREFIX=/opt/casket/features/rust
+
+FROM ubuntu:26.04 AS fetch
+
+ARG RUST_VERSION
+ARG FEATURE_PREFIX
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl xz-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN set -eu; \
+    test -n "${RUST_VERSION}"; \
+    dist="https://static.rust-lang.org/dist"; \
+    mkdir /tmp/rust && cd /tmp/rust; \
+    for paket in "rust-${RUST_VERSION}-x86_64-unknown-linux-gnu" "rust-std-${RUST_VERSION}-x86_64-pc-windows-gnu"; do \
+        curl -fsSL --proto '=https' --tlsv1.2 -o "${paket}.tar.xz" "${dist}/${paket}.tar.xz"; \
+        curl -fsSL --proto '=https' --tlsv1.2 -o "${paket}.tar.xz.sha256" "${dist}/${paket}.tar.xz.sha256"; \
+        sha256sum -c "${paket}.tar.xz.sha256"; \
+        tar -xJf "${paket}.tar.xz"; \
+        "./${paket}/install.sh" --prefix="${FEATURE_PREFIX}" --disable-ldconfig --without=rust-docs,rust-docs-json-preview,llvm-tools-preview,llvm-bitcode-linker-preview,rust-analysis-x86_64-unknown-linux-gnu,rust-analyzer-preview; \
+    done; \
+    "${FEATURE_PREFIX}/bin/rustc" --version; \
+    "${FEATURE_PREFIX}/bin/cargo" --version; \
+    "${FEATURE_PREFIX}/bin/cargo-clippy" --version; \
+    "${FEATURE_PREFIX}/bin/rustfmt" --version; \
+    test -d "${FEATURE_PREFIX}/lib/rustlib/x86_64-pc-windows-gnu"; \
+    rm -rf "${FEATURE_PREFIX}/share/doc" "${FEATURE_PREFIX}/share/man"
+
+FROM scratch AS feature
+
+ARG RUST_VERSION
+ARG FEATURE_PREFIX
+
+COPY --from=fetch ${FEATURE_PREFIX} ${FEATURE_PREFIX}
+
+LABEL at.casket.feature.name="rust" \
+      at.casket.feature.version="${RUST_VERSION}" \
+      at.casket.feature.prefix="${FEATURE_PREFIX}" \
+      at.casket.feature.kind="mount"

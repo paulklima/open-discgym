@@ -1,0 +1,92 @@
+{
+  "protocol": "rotate",
+  "front": "towards the USB cable",
+  "source": "/dev/hidraw7",
+  "kind": "board",
+  "started": "2026-12-11T17:52:02",
+  "remark": "board tilted by hand, no load",
+  "steps": [
+    {
+      "step": 0,
+      "phase": "rotation-000",
+      "instruction": "Leave the board LEVEL, do NOT touch it",
+      "start": 0.0,
+      "end": 10.0,
+      "reports": 301
+    },
+    {
+      "step": 1,
+      "phase": "rotating",
+      "instruction": "Turn the board flat on the floor by 90° clockwise (total 90°), then let go",
+      "start": 28.4163,
+      "end": 34.4163,
+      "reports": 181
+    },
+    {
+      "step": 2,
+      "phase": "rotation-090",
+      "instruction": "Leave the board LEVEL, do NOT touch it",
+      "start": 34.4163,
+      "end": 44.4163,
+      "reports": 300
+    },
+    {
+      "step": 3,
+      "phase": "rotating",
+      "instruction": "Turn the board flat on the floor by 90° clockwise (total 180°), then let go",
+      "start": 59.7378,
+      "end": 65.7378,
+      "reports": 181
+    },
+    {
+      "step": 4,
+      "phase": "rotation-180",
+      "instruction": "Leave the board LEVEL, do NOT touch it",
+      "start": 65.7378,
+      "end": 75.7378,
+      "reports": 300
+    },
+    {
+      "step": 5,
+      "phase": "rotating",
+      "instruction": "Turn the board flat on the floor by 90° clockwise (total 270°), then let go",
+      "start": 108.7669,
+      "end": 114.7669,
+      "reports": 181
+    },
+    {
+      "step": 6,
+      "phase": "rotation-270",
+      "instruction": "Leave the board LEVEL, do NOT touch it",
+      "start": 114.7669,
+      "end": 124.7669,
+      "reports": 300
+    },
+    {
+      "step": 7,
+      "phase": "rotating",
+      "instruction": "Turn the board flat on the floor by 90° clockwise (total 360°), then let go",
+      "start": 133.9314,
+      "end": 139.9314,
+      "reports": 181
+    },
+    {
+      "step": 8,
+      "phase": "rotation-000",
+      "instruction": "Leave the board LEVEL, do NOT touch it",
+      "start": 139.9314,
+      "end": 149.9314,
+      "reports": 300
+    }
+  ],
+  "reports": 4505,
+  "duration_s": 149.94,
+  "rate_hz": 30.0,
+  "max_gap_s": 0.034,
+  "check": {
+    "technical_ok": true,
+    "problems": []
+  },
+  "execution_ok": true,
+  "valid": true
+}

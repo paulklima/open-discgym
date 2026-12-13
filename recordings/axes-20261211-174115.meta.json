@@ -1,0 +1,156 @@
+{
+  "protocol": "axes",
+  "front": "towards the USB cable",
+  "source": "/dev/hidraw7",
+  "kind": "board",
+  "started": "2026-12-11T17:41:15",
+  "remark": "board tilted by hand, no load",
+  "steps": [
+    {
+      "step": 0,
+      "phase": "rest",
+      "instruction": "Leave the board LEVEL, do NOT touch it",
+      "start": 0.0,
+      "end": 6.0,
+      "reports": 181
+    },
+    {
+      "step": 1,
+      "phase": "front",
+      "instruction": "Slowly tilt by hand to the FRONT (away from you), about half as far as possible, and HOLD",
+      "start": 26.0566,
+      "end": 33.0566,
+      "reports": 211
+    },
+    {
+      "step": 2,
+      "phase": "rest",
+      "instruction": "Back to LEVEL, then let go",
+      "start": 33.0566,
+      "end": 38.0566,
+      "reports": 150
+    },
+    {
+      "step": 3,
+      "phase": "back",
+      "instruction": "Slowly tilt by hand to the BACK (towards you), about half as far as possible, and HOLD",
+      "start": 53.6171,
+      "end": 60.6171,
+      "reports": 211
+    },
+    {
+      "step": 4,
+      "phase": "rest",
+      "instruction": "Back to LEVEL, then let go",
+      "start": 60.6171,
+      "end": 65.6171,
+      "reports": 150
+    },
+    {
+      "step": 5,
+      "phase": "left",
+      "instruction": "Slowly tilt by hand to the LEFT, about half as far as possible, and HOLD",
+      "start": 76.2187,
+      "end": 83.2187,
+      "reports": 211
+    },
+    {
+      "step": 6,
+      "phase": "rest",
+      "instruction": "Back to LEVEL, then let go",
+      "start": 83.2187,
+      "end": 88.2187,
+      "reports": 150
+    },
+    {
+      "step": 7,
+      "phase": "right",
+      "instruction": "Slowly tilt by hand to the RIGHT, about half as far as possible, and HOLD",
+      "start": 97.5893,
+      "end": 104.5893,
+      "reports": 211
+    },
+    {
+      "step": 8,
+      "phase": "rest",
+      "instruction": "Back to LEVEL, then let go",
+      "start": 104.5893,
+      "end": 109.5893,
+      "reports": 150
+    },
+    {
+      "step": 9,
+      "phase": "front",
+      "instruction": "Slowly tilt by hand to the FRONT (away from you), about half as far as possible, and HOLD",
+      "start": 123.4528,
+      "end": 130.4528,
+      "reports": 211
+    },
+    {
+      "step": 10,
+      "phase": "rest",
+      "instruction": "Back to LEVEL, then let go",
+      "start": 130.4528,
+      "end": 135.4528,
+      "reports": 150
+    },
+    {
+      "step": 11,
+      "phase": "back",
+      "instruction": "Slowly tilt by hand to the BACK (towards you), about half as far as possible, and HOLD",
+      "start": 142.6585,
+      "end": 149.6585,
+      "reports": 211
+    },
+    {
+      "step": 12,
+      "phase": "rest",
+      "instruction": "Back to LEVEL, then let go",
+      "start": 149.6585,
+      "end": 154.6585,
+      "reports": 150
+    },
+    {
+      "step": 13,
+      "phase": "left",
+      "instruction": "Slowly tilt by hand to the LEFT, about half as far as possible, and HOLD",
+      "start": 161.4311,
+      "end": 168.4311,
+      "reports": 211
+    },
+    {
+      "step": 14,
+      "phase": "rest",
+      "instruction": "Back to LEVEL, then let go",
+      "start": 168.4311,
+      "end": 173.4311,
+      "reports": 150
+    },
+    {
+      "step": 15,
+      "phase": "right",
+      "instruction": "Slowly tilt by hand to the RIGHT, about half as far as possible, and HOLD",
+      "start": 179.9378,
+      "end": 186.9378,
+      "reports": 211
+    },
+    {
+      "step": 16,
+      "phase": "rest",
+      "instruction": "Back to LEVEL, then let go",
+      "start": 186.9378,
+      "end": 191.9378,
+      "reports": 150
+    }
+  ],
+  "reports": 5767,
+  "duration_s": 191.95,
+  "rate_hz": 30.0,
+  "max_gap_s": 0.034,
+  "check": {
+    "technical_ok": true,
+    "problems": []
+  },
+  "execution_ok": true,
+  "valid": true
+}
