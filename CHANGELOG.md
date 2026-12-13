@@ -16,5 +16,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `discgym replay` shows zero point, tilt range and shocks of a recording.
 - `discgym-core` source layer: reports from the board (Linux hidraw read-only, Windows hidapi; reconnect after re-plugging), a recording at real-time pace or `sensor stream --raw` on stdin, delivered by a background thread over a channel. Cargo feature `hid` (default) for headless builds.
 - `discgym live` (the board over USB) and `discgym live --replay <csv>`; `discgym live --stdin` now uses the source layer.
+- Live view window (Bevy + bevy_egui): `discgym` opens it for the board, `discgym --replay <csv>` for a recording in a loop. Target with rings, level zone and edge ring, dot with a 2 s trace, clear status messages (no data, calibrating, not level), shock marker, side panel with values, report rate and "Recalibrate" (R); Esc quits. Untested on the board so far.
 - Makefile (all targets at nice level 10) and a local release dry run (`make dist`).
 - CI for Linux and Windows, release workflow with SBOM, third-party licences and checksums.

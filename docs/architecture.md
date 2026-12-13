@@ -189,6 +189,19 @@ The reference behaviour of the original software is an exponential moving averag
 - **stdin (`spawn_stdin`):** JSON lines of `sensor stream --raw`, for a sandbox without USB access.
 - The HID path is tested with a fake device (reconnect logic) and a fake sysfs tree; on the board it is still to be checked by hand (**hypothesis** until then, as is the Windows path).
 
+## Live view (implemented in `discgym`, M2)
+
+`discgym` without arguments opens the live view window for the board; `discgym --replay <csv>` plays a recording in a loop (explicit forms: `discgym live --window [--replay <csv>]`). The text modes (`live`, `live --replay`, `live --stdin`, `replay`) stay.
+
+- **Stack:** Bevy 0.20 + bevy_egui 0.43, drawn with the egui painter. Bevy runs with `default-features = false` and only what a window with egui needs (`bevy_winit`, `bevy_window`, `bevy_render`, `bevy_core_pipeline`, `bevy_log`, `keyboard`, `mouse`, `std`, `multi_threaded`, `x11`, `wayland`): no audio, 3D, gamepad, Bevy UI or text. bevy_egui without clipboard, URL opening and picking, but with egui's bundled fonts.
+- **Data flow:** a Bevy system drains the source channel with `try_recv` once per frame (never blocks) and feeds `LiveState` (`crates/discgym/src/live_state.rs`): a **new `Pipeline` on every `Connected`**, `status_at(now)` every frame for "no data", shock count, a 2 s trace and the measured report rate. The window keeps updating without focus (`WinitSettings::continuous`), because the board, not the keyboard, is the input.
+- **Display:** target for ±12° with rings every 3°, a level zone (1.5°, display only, not a norm), an edge ring at 11° for the mechanical stop (lights up when the dot reaches it; radial, **hypothesis**), the dot at `smooth` (x right, front tilt **up** on screen), a fading trace of the last 2 s. If the status is not `ok`, the dot is greyed and holds its position and a large message says why (no data with the disconnect reason, calibrating, not level). A shock shows a red ring for 0.5 s; the dot holds because the pipeline holds `smooth`.
+- **Side panel:** source, status, `deg` and `smooth`, zero point, shock count, report rate, "Recalibrate" (also key R), Esc quits, and the safety line "Have something to hold on to. Not a medical device."
+- **Tests:** the pure logic (tilt → screen, trace, rate, status texts, `LiveState` incl. reconnect and a replay of `recordings/live-hand-20261213.csv`) is unit-tested headless. The window itself is checked by hand only; until then it is **untested on the board** (and on Windows).
+- **Linux libraries:** winit's `wayland-dlopen` is on, so libwayland is loaded at run time: the build needs no `libwayland-dev`, and the binary links only libc/libm/libgcc_s (X11 and xkbcommon are loaded at run time anyway).
+- **No display:** on Linux without `WAYLAND_DISPLAY`/`DISPLAY` the program says so and points to the text view instead of panicking.
+- **Size:** the release binary is about 62 MB (43 MB with all symbols stripped), Windows `.exe` 54 MB; reducing it (e.g. `strip = "symbols"`, `opt-level`) is open.
+
 ## Spike
 
 1. A Rust core reads the replays and computes degrees, zero point and metrics. The values match the Python reference.

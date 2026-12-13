@@ -39,13 +39,13 @@ It does **not** offer exercise programmes, and it is **not** meant to replace th
 | Record raw data (CSV), replay recordings | ✅ | 🚧 | `tools/mft_probe.py`, `tools/mft_guided.py` |
 | JSON output for scripts | ✅ | ❌ | `tools/analysis/` | analysis scripts (numpy/scipy), e.g. the [filter study](docs/architecture.md#filter-for-the-live-signal-study-2026-12-13) |
 | `tools/sensor/` |
-| Live view | 🚧 | 🚧 | `discgym` (milestone M2) |
+| Live view (window) | 🧪 | 🧪 | `discgym` (milestone M2): implemented, not yet tested on the board |
 | Recording with analysis | 🚧 | 🚧 | M3 |
 | History chart / PDF | 🚧 | 🚧 | M4 |
 | Joystick mode (virtual gamepad) | 🚧 | 🚧 | M5 |
 | Tilt games | 🚧 | 🚧 | M6 |
 
-✅ works · 🚧 planned · ❌ not supported. Milestones: [`docs/roadmap.md`](docs/roadmap.md).
+✅ works · 🧪 implemented, untested on the board · 🚧 planned · ❌ not supported. Milestones: [`docs/roadmap.md`](docs/roadmap.md).
 
 ## The device
 
@@ -65,6 +65,8 @@ python3 tools/mft_probe.py                     # device, interfaces, driver, hid
 python3 tools/mft_probe.py --descriptor        # HID report descriptor
 python3 tools/mft_probe.py --read 20 --csv recordings/my-tilt.csv
 python3 tools/mft_guided.py --list             # guided recordings (protocol tests)
+cargo run --release -p discgym                 # live view window (R recalibrates, Esc quits)
+cargo run --release -p discgym -- --replay recordings/live-hand-20261213.csv   # without a board
 ```
 
 Tilt the board **by hand** while testing software. Never stand on it for software tests.
