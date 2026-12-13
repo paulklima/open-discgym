@@ -7,6 +7,8 @@ NICE_LEVEL ?= 10
 NICE       ?= nice -n $(NICE_LEVEL)
 CARGO      := $(NICE) cargo
 PYTHON     := $(NICE) python3
+# ruff is in the development sandbox; on a host without it, ruff steps are skipped with a warning (as in scripts/check.sh).
+RUFF       = $(if $(shell command -v ruff),$(NICE) ruff,@echo "warning: ruff not installed, skipped: ruff")
 WIN_TARGET := x86_64-pc-windows-gnu
 RECORDING  ?= recordings/stops-20261211-174455.csv
 
@@ -23,15 +25,15 @@ check: ## all checks, the same as CI (fmt, clippy, tests, deny, ruff, pytest)
 
 fmt: ## format Rust and Python code
 	$(CARGO) fmt --all
-	$(NICE) ruff format .
+	$(RUFF) format .
 
 fmt-check: ## check formatting only
 	$(CARGO) fmt --all --check
-	$(NICE) ruff format --check .
+	$(RUFF) format --check .
 
 lint: ## clippy (warnings are errors) and ruff
 	$(CARGO) clippy --locked --workspace --all-targets --all-features -- -D warnings
-	$(NICE) ruff check .
+	$(RUFF) check .
 
 test: test-rust test-python ## all tests (Rust and Python)
 
