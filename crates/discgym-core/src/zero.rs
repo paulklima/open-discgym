@@ -19,6 +19,32 @@ pub struct ZeroParams {
     pub max_tilt_deg: f64,
 }
 
+impl ZeroParams {
+    /// These parameters with every invalid field replaced by its [default](Self::default):
+    /// `window` must be at least 1, `max_spread_deg` and `max_tilt_deg` finite and not
+    /// negative. [`ZeroSearch::new`] applies this.
+    #[must_use]
+    pub fn sanitized(self) -> Self {
+        let d = Self::default();
+        let non_negative = |v: f64, default: f64| {
+            if v.is_finite() && v >= 0.0 {
+                v
+            } else {
+                default
+            }
+        };
+        Self {
+            window: if self.window == 0 {
+                d.window
+            } else {
+                self.window
+            },
+            max_spread_deg: non_negative(self.max_spread_deg, d.max_spread_deg),
+            max_tilt_deg: non_negative(self.max_tilt_deg, d.max_tilt_deg),
+        }
+    }
+}
+
 impl Default for ZeroParams {
     fn default() -> Self {
         Self {
@@ -48,17 +74,30 @@ pub struct ZeroSearch {
 }
 
 impl ZeroSearch {
-    /// A new search.
+    /// A new search. Invalid parameters are replaced by their defaults
+    /// ([`ZeroParams::sanitized`]).
     #[must_use]
     pub fn new(p: ZeroParams) -> Self {
+        let p = p.sanitized();
         Self {
             p,
             window: Vec::with_capacity(p.window),
         }
     }
 
-    /// Adds one unfiltered tilt.
+    /// The parameters in use (after [`ZeroParams::sanitized`]).
+    #[must_use]
+    pub fn params(&self) -> ZeroParams {
+        self.p
+    }
+
+    /// Adds one unfiltered tilt. A tilt that is not finite empties the window (it cannot
+    /// come from [`Tilt::from_raw`], which is always finite).
     pub fn push(&mut self, t: Tilt) -> ZeroState {
+        if !t.x_deg.is_finite() || !t.y_deg.is_finite() {
+            self.window.clear();
+            return ZeroState::Searching;
+        }
         if self.window.len() == self.p.window {
             self.window.remove(0);
         }
@@ -130,5 +169,41 @@ mod tests {
         for i in 0..40 {
             assert_eq!(z.push(t(0.05 * f64::from(i), 0.0)), ZeroState::Searching);
         }
+    }
+
+    #[test]
+    fn invalid_parameters_fall_back_to_defaults() {
+        let bad = ZeroParams {
+            window: 0,
+            max_spread_deg: f64::NAN,
+            max_tilt_deg: -1.0,
+        };
+        assert_eq!(bad.sanitized(), ZeroParams::default());
+        // window 0 used to panic on the first push
+        let mut z = ZeroSearch::new(bad);
+        assert_eq!(z.params(), ZeroParams::default());
+        let states: Vec<_> = (0..20).map(|_| z.push(t(0.5, 0.5))).collect();
+        assert_eq!(states[19], ZeroState::Found(t(0.5, 0.5)));
+        let one = ZeroParams {
+            window: 1,
+            ..ZeroParams::default()
+        };
+        assert_eq!(
+            ZeroSearch::new(one).push(t(1.0, 1.0)),
+            ZeroState::Found(t(1.0, 1.0))
+        );
+    }
+
+    #[test]
+    fn non_finite_tilt_restarts_the_window() {
+        let mut z = ZeroSearch::new(ZeroParams::default());
+        for _ in 0..19 {
+            z.push(t(0.0, 0.0));
+        }
+        assert_eq!(z.push(t(f64::NAN, 0.0)), ZeroState::Searching);
+        for _ in 0..19 {
+            assert_eq!(z.push(t(0.0, 0.0)), ZeroState::Searching);
+        }
+        assert_eq!(z.push(t(0.0, 0.0)), ZeroState::Found(t(0.0, 0.0)));
     }
 }
