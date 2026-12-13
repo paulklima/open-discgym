@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Tests for tools/sensor/sensor.py without a board: reports from recordings/ as fixtures."""
 
 import csv
@@ -114,9 +115,8 @@ def pipe_reader(data, timeout=0.2, keep_open=False):
         if not keep_open:
             os.close(w)
 
-    t = threading.Thread(target=write)
-    t.start()
-    t.join()
+    # The writer runs alongside the reader, so data larger than the pipe buffer cannot block.
+    threading.Thread(target=write, daemon=True).start()
     return reader, w
 
 

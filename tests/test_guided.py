@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Tests for tools/mft_guided.py - no board needed, replaying recordings."""
 
 import csv
@@ -69,7 +70,31 @@ def test_axes_phases_and_meta(tmp_path):
 
 def test_labelled_output_replayable(tmp_path):
     _, out = run(tmp_path, "axes", "--rounds", "1")
-    assert g.load_replay(out)[0][1] == g.load_replay(RECORDING)[0][1]
+    written = [d for _, d in g.load_replay(out)]
+    source = [d for _, d in g.load_replay(RECORDING)]
+    # The replay source loops the recording; every written report is the next one in order.
+    assert len(written) > 1
+    assert written == [source[i % len(source)] for i in range(len(written))]
+
+
+def test_all_rejects_output(tmp_path):
+    with pytest.raises(SystemExit) as e:
+        run_all(tmp_path, "--output", str(tmp_path / "x.csv"))
+    assert e.value.code == 2
+
+
+def test_all_reports_invalid(tmp_path, monkeypatch):
+    monkeypatch.setattr(g, "run_protocol", lambda name, *rest: "invalid" if name == "circle" else "valid")
+    assert run_all(tmp_path) == 1
+
+
+def test_ctrl_c_at_prompt(tmp_path, monkeypatch, capsys):
+    def interrupted(*_args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(g, "run_protocol", interrupted)
+    assert run_all(tmp_path) == 130
+    assert "Aborted" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("name", list(g.PROTOCOLS))
