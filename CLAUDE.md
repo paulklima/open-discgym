@@ -72,4 +72,5 @@ An agent in a sandbox or container sees **no USB device**. Therefore:
 | `recordings/` | raw recordings (hand-tilted) used as fixtures |
 | `docs/` | protocol, architecture, roadmap, applications, research |
 | `.casket/` | development sandbox (casket): image recipe, Rust toolchain feature |
+| `tools/system/` | `system-config.sh install/status/uninstall` for system configs (udev rule); add future system files to its `ITEMS` list |
 | `70-mft-challenge-disc.rules` | udev rule for access without root |

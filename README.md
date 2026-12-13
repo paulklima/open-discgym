@@ -38,6 +38,7 @@ It does **not** offer exercise programmes, and it is **not** meant to replace th
 | Detect the board, read tilt in degrees | ✅ | 🚧 | `tools/` (Python), later `discgym` |
 | Record raw data (CSV), replay recordings | ✅ | 🚧 | `tools/mft_probe.py`, `tools/mft_guided.py` |
 | JSON output for scripts | ✅ | ❌ | `tools/analysis/` | analysis scripts (numpy/scipy), e.g. the [filter study](docs/architecture.md#filter-for-the-live-signal-study-2026-12-13) |
+| `tools/system/` | `system-config.sh install / status / uninstall`: manages the system configuration (udev rule) |
 | `tools/sensor/` |
 | Live view (window) | 🧪 | 🧪 | `discgym` (milestone M2): implemented, not yet tested on the board |
 | Recording with analysis | 🚧 | 🚧 | M3 |
@@ -72,7 +73,7 @@ cargo run --release -p discgym -- --replay recordings/live-hand-20261213.csv   #
 Tilt the board **by hand** while testing software. Never stand on it for software tests.
 
 **Access without sudo**, choose one:
-- **Permanent:** install the udev rule `70-mft-challenge-disc.rules`. The instructions are in the file.
+- **Permanent:** `tools/system/system-config.sh install` installs the udev rule `70-mft-challenge-disc.rules` (access only to this board, for the logged-in user). `status` shows what is installed, `uninstall` removes it again. Same as `make system-install` / `system-status` / `system-uninstall`.
 - **Temporary:** run `tools/sensor/grant-access.sh`. The access is gone after re-plugging the board.
 
 **Without a board:** every tool can replay the recordings in `recordings/`, e.g. `python3 tools/mft_guided.py axes --replay recordings/tilt-hand.csv --fast`.
