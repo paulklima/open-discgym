@@ -6,7 +6,7 @@
 
 - a **core library** without GUI,
 - **one application** for Windows and Linux built on **Bevy + bevy_egui**,
-- a **report crate** for PDF/PNG reports.
+- a **report crate** for PDF/PNG reports (planned, M4).
 
 The existing **Python tools** stay: as reference implementation and **test oracle** for the Rust code, and as small helpers (`tools/mft_probe.py`, `tools/mft_guided.py`).
 
@@ -70,14 +70,15 @@ The existing **Python tools** stay: as reference implementation and **test oracl
 open-discgym/               (Cargo workspace, open source)
 ├─ crates/discgym-core      library without GUI:
 │                           source (hidraw | hidapi | replay | stdin) → degrees, zero point (rest + position check),
-│                           low-pass, shock / edge contact / wobble detection, "no data";
-│                           recordings (files), summary values.
+│                           One-Euro smoothing, shock flag, "no data" (implemented);
+│                           edge contact / wobble detection, recordings (files),
+│                           summary values (planned, M3/M4).
 │                           Tested headless against recordings/*.csv
 ├─ crates/discgym           ONE application for Windows and Linux:
-│                           Bevy (2D/3D games) + bevy_egui (menus, live view,
-│                           recordings, history with charts), sound
-├─ crates/discgym-report    PDF/PNG report (typst or printpdf + plotters)
-└─ (feature) joystick       Linux uinput; Windows driver to be decided
+│                           Bevy + bevy_egui: live view and `discgym system` (implemented);
+│                           games, recordings, history with charts, sound (planned)
+├─ crates/discgym-report    (planned, M4) PDF/PNG report (typst or printpdf + plotters)
+└─ (feature) joystick       (planned, M5) Linux uinput; Windows driver to be decided
 tools/ (Python)             stays: mft_probe, mft_guided, reference computations
 ```
 
@@ -92,9 +93,9 @@ HID device | replay CSV ──► source              ← the ONLY place that re
                               │                   "no data" > 0.5 s
       ┌───────────────┬───────┴────────┬──────────────────────┐
       ▼               ▼                ▼                      ▼
-  live view      recording and     joystick            live stream (UDP 127.0.0.1)
-  (M2)           analysis (M3,     (M5)                       ▼
-                 zero-phase)
+  live view      recording and     joystick            live stream (UDP 127.0.0.1,
+  (M2, done)     analysis (M3,     (M5)                planned, no milestone yet)
+                 zero-phase)                                  ▼
                       ▼                                external games
                   report (M4, PNG/PDF)
 ```
@@ -103,9 +104,9 @@ HID device | replay CSV ──► source              ← the ONLY place that re
 - **Measurements (M3)** are computed zero-phase on the raw values in degrees. Zero point and formula still come from the core library.
 - **External games** receive finished values and do not recompute anything.
 
-### Live stream, version 1
+### Live stream, draft (not implemented)
 
-One JSON line per report, via UDP to `127.0.0.1`.
+**Status:** a design draft only; there is no UDP code yet and no milestone (see [`roadmap.md`](roadmap.md), "Later / ideas"). One JSON line per report, via UDP to `127.0.0.1`.
 
 ```json
 {"v":1,"seq":1234,"t":12345.678,"raw":[402,191],"deg":[1.23,-0.45],"smooth":[1.10,-0.40],
@@ -122,7 +123,7 @@ One JSON line per report, via UDP to `127.0.0.1`.
 | `smooth` | `deg` smoothed (One-Euro); holds its last value during a shock |
 | `zero` | zero point [x₀, y₀]: absolute tilt in degrees at rest, `null` until found |
 | `status` | `ok` · `no_data` · `not_level` · `not_calibrated` |
-| `shock` | shock: tilt beyond 15° on an axis, impossible for a board lying on the floor (pushes, taps, stepping off, lifting) |
+| `shock` | shock: tilt beyond 15° on an axis relative to the zero point (absolute before a zero point exists), impossible for a board lying on the floor (pushes, taps, stepping off, lifting) |
 
 - `deg` and `smooth` are **[x, y]** with **x = right positive** and **y = front positive**. Computed as absolute tilt (asin of the raw values) minus the zero point, see [`protocol.md`](protocol.md).
 
@@ -168,12 +169,12 @@ The reference behaviour of the original software is an exponential moving averag
 - **Measurements stay unfiltered or zero-phase:**
   - Wobble (3–12 Hz) and corrections are computed from the unfiltered or zero-phase filtered signal.
   - At 30 Hz the Nyquist limit is 15 Hz, and every live filter damps the wobble band (One-Euro 0.2–0.6).
-- **Still open:** the parameters come from hand-tilted recordings. Whether the live view feels right is checked by hand in M2, and the parameters may be adjusted (hypothesis).
+- **Parameters in the code** (`crates/discgym-core/src/filter.rs`): min cutoff 1.06 Hz, β 1.0 with speed in °/s. They come from hand-tilted recordings. The live view ran with them on the board on Linux (host test 2026-12-13, [`testing.md`](testing.md)); whether they also suit games and the joystick is still open (hypothesis).
 
 ## Zero point and shocks (implemented in `discgym-core`)
 
 - **Zero point:** 20 consecutive reports with a spread ≤ 0.3° per axis **and** a mean within ±5° of level. A still but tilted board (held at a stop, upright) gives the status `not_level` instead of a wrong zero point, which fixes the weakness of the vendor reference (`protocol.md`). Tested on the recordings: found within the first rest phase in `axes`, `stops`, `circle`, `drift` and `shock`; never while the board is held at a stop.
-- **Shock:** tilt beyond 15° on an axis. The mechanical stops are at about ±11–12.5°; hitting a stop by hand reads up to 13.2° for one report (live test 2026-12-13, `recordings/live-hand-20261213.csv`), so this cannot be a real tilt of a board lying on the floor. Measured on the recordings: hitting a stop by hand gives jumps of up to 5.6° per report and taps 3–7°, so the size of a jump cannot separate the two. Taps below 15° (live test: up to 4.8°) are therefore not flagged (**hypothesis:** harmless for live use because they last only 1–3 reports).
+- **Shock:** tilt beyond 15° on an axis, relative to the zero point; before a zero point exists, the absolute tilt is used. *(changing in v0.1.0 review fixes: the code at the time of writing still compares the absolute tilt.)* The mechanical stops are at about ±11–12.5°, so 15° cannot be a real tilt of a board lying on the floor. Hitting a stop by hand briefly reads above the stop: in `recordings/live-hand-20261213.csv` 29 reports lie between 12.5° and 15° absolute, up to 14.9° (runs of 1–7 reports, see [`protocol.md`](protocol.md), Characteristics). These are below the shock threshold and not flagged; summary values (M3) must exclude or flag them so they do not count as tilt range or edge contact. During a shock the smoothed value holds its last value. Measured on the recordings: hitting a stop by hand gives jumps of up to 5.6° per report and taps 3–7°, so the size of a jump cannot separate the two. Taps below 15° (live test: up to 4.8°) are therefore not flagged (**hypothesis:** harmless for live use because they last only 1–3 reports).
 - **No data:** no report for more than 0.5 s.
 
 ## Source layer (implemented in `discgym-core`)
@@ -187,7 +188,7 @@ The reference behaviour of the original software is an exponential moving averag
   - **Every `Connected` needs a new `Pipeline`:** the first report after opening is stale and only a fresh pipeline discards it (zero point is searched again).
 - **Recording (`spawn_replay`):** real-time pace from the recorded times, optionally looped; a loop skips the recording's stale first report.
 - **stdin (`spawn_stdin`):** JSON lines of `sensor stream --raw`, for a sandbox without USB access.
-- The HID path is tested with a fake device (reconnect logic) and a fake sysfs tree; on the board it is still to be checked by hand (**hypothesis** until then, as is the Windows path).
+- The HID path is tested with a fake device (reconnect logic) and a fake sysfs tree. On Linux it read the board in the host test of 2026-12-13 ([`testing.md`](testing.md)). Reconnect after re-plugging on the real board and the Windows path are still to be checked by hand (**hypothesis** until then).
 
 ## Live view (implemented in `discgym`, M2)
 
@@ -197,10 +198,11 @@ The reference behaviour of the original software is an exponential moving averag
 - **Data flow:** a Bevy system drains the source channel with `try_recv` once per frame (never blocks) and feeds `LiveState` (`crates/discgym/src/live_state.rs`): a **new `Pipeline` on every `Connected`**, `status_at(now)` every frame for "no data", shock count, a 2 s trace and the measured report rate. The window keeps updating without focus (`WinitSettings::continuous`), because the board, not the keyboard, is the input.
 - **Display:** target for ±12° with rings every 3°, a level zone (1.5°, display only, not a norm), an edge ring at 11° for the mechanical stop (lights up when the dot reaches it; radial, **hypothesis**), the dot at `smooth` (x right, front tilt **up** on screen), a fading trace of the last 2 s. If the status is not `ok`, the dot is greyed and holds its position and a large message says why (no data with the disconnect reason, calibrating, not level). A shock shows a red ring for 0.5 s; the dot holds because the pipeline holds `smooth`.
 - **Side panel:** source, status, `deg` and `smooth`, zero point, shock count, report rate, "Recalibrate" (also key R), Esc quits, and the safety line "Have something to hold on to. Not a medical device."
-- **Tests:** the pure logic (tilt → screen, trace, rate, status texts, `LiveState` incl. reconnect and a replay of `recordings/live-hand-20261213.csv`) is unit-tested headless. The window itself is checked by hand only; until then it is **untested on the board** (and on Windows).
+- **Tests:** the pure logic (tilt → screen, trace, rate, status texts, `LiveState` incl. reconnect and a replay of `recordings/live-hand-20261213.csv`) is unit-tested headless. The window itself is checked by hand only: tested on the board by hand on Linux (2026-12-13, [`testing.md`](testing.md)); **untested on Windows**.
 - **Linux libraries:** winit's `wayland-dlopen` is on, so libwayland is loaded at run time: the build needs no `libwayland-dev`, and the binary links only libc/libm/libgcc_s (X11 and xkbcommon are loaded at run time anyway).
 - **No display:** on Linux without `WAYLAND_DISPLAY`/`DISPLAY` the program says so and points to the text view instead of panicking.
-- **Size:** the release binary is about 62 MB (43 MB with all symbols stripped), Windows `.exe` 54 MB; reducing it (e.g. `strip = "symbols"`, `opt-level`) is open.
+- **Size:** release binaries are fully stripped (`strip = true`): Linux about 43 MB (62 MB with symbols), Windows `.exe` (gnu, local build) about 37 MB. Further options (`lto = "fat"`, `opt-level = "s"`) were measured but not adopted (see the workspace `Cargo.toml`).
+- **GPU:** Bevy renders through wgpu with only the Vulkan and DirectX 12 backends enabled (no OpenGL fallback): Linux needs a working Vulkan driver, Windows DirectX 12 or Vulkan. VMs and old machines may fail at start; `discgym live` (text view) is the fallback.
 
 ## System integration (implemented in `discgym`, Linux)
 
@@ -208,20 +210,18 @@ Release users only get the binary, so the system files open-discgym needs are em
 
 - **Items** (`crates/discgym/src/system.rs`, `ITEMS`): name, target path, embedded content, legacy paths, hook. Today one item: the udev rule `70-mft-challenge-disc.rules` (`include_str!` of the repository file, the single source) at `/etc/udev/rules.d/`, hook `udevadm control --reload-rules` + `udevadm trigger --action=change --subsystem-match=hidraw --subsystem-match=usb` (no re-plug needed).
 - **Migration:** installed files start with a "Managed by open-discgym" line. `status` reports per item not installed / up to date / outdated (content differs from this version) / legacy file present, plus whether the board node exists and is readable; it exits 1 if something needs action. `install` writes missing or outdated items and removes legacy paths; `uninstall` removes both.
-- **Privileges:** the program never runs as root. It writes the new content into a private temp folder (mode 0700) and runs `install -D -m 0644`, `rm -f` and the hooks as root: the CLI with `sudo` per command (printed before it runs; `--dry-run` only prints), the window as one `pkexec /bin/sh -c <script>` in a background thread after a confirmation dialog that shows the script (one password dialog). Without `pkexec` the window shows the terminal command instead.
-- **Tests:** status, install, outdated → update, legacy removal, uninstall, dry run and the single-shell path run against a temp root without root rights and without hooks. Not tested in the sandbox: the real `/etc`, `sudo`, `pkexec` and udev.
+- **Privileges:** the program never runs as root. Only files that carry the "Managed by open-discgym" line are replaced or removed. The window shows the exact script that will run as root, including the full rule content, in a confirmation dialog and runs it with one `pkexec` (one password dialog), without a staged temp file; the CLI runs the same steps with `sudo` and prints each command first (`--dry-run` only prints). Without `pkexec` the window shows the terminal command instead. *(changing in v0.1.0 review fixes: the code at the time of writing still stages the rule in a private temp folder and copies it with `install -D -m 0644`, and does not yet refuse to overwrite an unmanaged file.)*
+- **Tests:** status, install, outdated → update, legacy removal, uninstall, dry run and the single-shell path run against a temp root without root rights and without hooks. **Host test:** the previous implementation (before the rework above) was tested on a Linux host on 2026-12-13, install and uninstall from the window (pkexec) and from the console ([`testing.md`](testing.md)). The reworked version still needs a host test.
 
 ## Spike
 
-1. A Rust core reads the replays and computes degrees, zero point and metrics. The values match the Python reference.
-   - degrees at the confirmed points,
-   - in `stops` the zero point is **not** set while tilted.
-2. A Windows `.exe` is **built on Linux**, either as a cross-build with mingw-w64 or later via CI.
-   - First smoke test under Wine (HID probably does not work there).
-   - Then a test in a Windows VM with a real board.
-3. Bevy with bevy_egui shows a live dot, a menu and a chart.
-4. A PDF report with a chart is produced.
-5. Linux: joystick via uinput in Neverball, board tilted by hand.
+| # | Item | Status (2026-12-13) |
+|---|---|---|
+| 1 | A Rust core reads the replays and computes degrees, zero point and metrics; the values match the Python reference (degrees at the confirmed points; in `stops` the zero point is **not** set while tilted) | done for degrees and zero point; metrics come with M3 |
+| 2 | A Windows `.exe` is **built on Linux** (cross-build with mingw-w64, or via CI); smoke test under Wine, then a test in a Windows VM or PC with a real board | built (local gnu cross-build, CI msvc); not tested on the board |
+| 3 | Bevy with bevy_egui shows a live dot, a menu and a chart | live dot done (live view); menu and chart open |
+| 4 | A PDF report with a chart is produced | open (M4) |
+| 5 | Linux: joystick via uinput in Neverball, board tilted by hand | open (M5) |
 
 ## Engineering standards
 
@@ -244,7 +244,7 @@ Every check runs locally with `scripts/check.sh` and in CI (`.github/workflows/c
 
 **In the dev sandbox:** `cargo-deny`, `cargo-about`, `cargo-cyclonedx` and `ruff` are casket project features (`.casket/features/*`: official release binaries, checksum-verified, version pinned in `.casket/config.toml`). `cargo llvm-cov` runs only in CI (it needs the LLVM tools, which the Rust feature leaves out to stay small).
 
-**On a host without the tools:** `make` falls back to the build container `container/Containerfile` (Debian 12, same pinned versions, same checksum-verified downloads; run by `scripts/in-container.sh` with podman or docker). Debian 12 keeps the glibc requirement of the Linux binary at 2.35.
+**On a host without the tools:** `make` falls back to the build container `container/Containerfile` (Debian 12, same pinned versions, same checksum-verified downloads; run by `scripts/in-container.sh` with podman or docker). A binary built there needs glibc ≥ 2.35 (verified with `objdump -T`; Debian 12 itself ships 2.36). Release binaries are built on GitHub's `ubuntu-latest` runner instead; their glibc floor will be checked by the release workflow (changing in v0.1.0 review fixes).
 
 ## Tools and access
 
@@ -257,3 +257,4 @@ Every check runs locally with `scripts/check.sh` and in CI (`.github/workflows/c
 2. **PDF generation** in Rust (`typst` vs. `printpdf`) **[unverified, check in spike]**.
 3. **Joystick on Windows** needs a virtual-controller driver **[unverified]**; choose one for M5 (maintenance status, licence, installation).
 4. **WebAssembly build** of the app as a no-install alternative: possible later.
+5. **Bevy and the GPU requirement:** Bevy (chosen for the games, M6) costs a large binary and needs a GPU driver for what is today a 2D egui view. Revisit only if start failures on users' machines are reported.
