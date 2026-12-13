@@ -252,7 +252,7 @@ impl Pipeline {
     ///
     /// The discarded first report counts as data: right after it the status is
     /// [`Status::NotCalibrated`], although no [`Frame`] exists yet. [`Status::NotLevel`]
-    /// is held for one zero-search window (20 reports, 0.67 s) after the board was last
+    /// is held for one zero-search window (default 20 reports, 0.67 s) after the board was last
     /// still but tilted, so it does not flicker while the board is held at a stop and
     /// gives way to [`Status::NotCalibrated`] once the board moves.
     #[must_use]
