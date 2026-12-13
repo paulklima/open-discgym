@@ -1,6 +1,8 @@
-# CLAUDE.md: mftdisc
+# CLAUDE.md: open-discgym
 
-Open-source software for the **MFT Challenge Disc** balance board (USB sensor `17b5:0010`, "Lunatone MFT Sensor"): read it on Linux and Windows, measure trend values, play tilt games.
+Open-source software for the **USB version of the MFT Challenge Disc** balance board (sensor `17b5:0010`, "Lunatone MFT Sensor") on Linux and Windows: live view, recording with analysis, tilt games, joystick. No exercise programmes; not a replacement for the vendor's Bluetooth boards or apps.
+
+Names: project and repository `open-discgym`; program and crate prefix `discgym`.
 
 - **Goal and milestones:** [`docs/roadmap.md`](docs/roadmap.md). Read this first.
 - **Device protocol:** [`docs/protocol.md`](docs/protocol.md).

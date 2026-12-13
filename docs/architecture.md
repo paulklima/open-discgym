@@ -15,7 +15,7 @@ The existing **Python tools** stay: as reference implementation and **test oracl
 - **Windows:** a single `.exe`, without installation, without Python, usable by non-technical Windows users.
 - **Linux** as well, from the same code base.
 - **2D and 3D games.**
-- **GUI with charts** (menus, measurement modes, history).
+- **GUI with charts** (menus, live view, recordings, history).
 - **Local data**, no cloud.
 - **Open source.**
 - **AI-assisted development:** most code is written by a coding agent. A strict compiler that catches errors is an advantage; rewriting existing code and migrating APIs are cheap. What still costs human time: tests on real hardware, tests on Windows (VM or real PC), feedback.
@@ -49,7 +49,7 @@ The existing **Python tools** stay: as reference implementation and **test oracl
 | Bevy API changes | **medium risk:** an agent migrates each version quickly. Remaining risk: extensions such as `bevy_egui` lag behind. Therefore pin versions and update deliberately. |
 | Charts, PDF | somewhat more work, feasible: `plotters` (PNG/SVG), `egui_plot` live, PDF via `typst` as a library or `printpdf` **[unverified, check in spike]** |
 | Numerics (zero-phase Butterworth, ellipse) | written in Rust, about 100–200 lines. **Python/scipy provides the reference values for the tests**; both implementations check each other. |
-| Joystick | Linux: `evdev` crate (uinput). **Windows needs an extra driver** (vJoy or similar, admin installation) **[unverified]** → not offered on Windows. Low priority anyway. |
+| Joystick | Linux: `evdev` crate (uinput). **Windows needs a virtual-controller driver** (vJoy, ViGEmBus or similar, admin installation) **[unverified]**. Which one is still to be decided (M5). |
 | Latency | not a language question. Per report (every 33 ms) the computation takes microseconds. Delay comes from the report interval (up to 33 ms), the ¼ low-pass (time constant about 120 ms) and the display refresh (16 ms). |
 
 **Sources:**
@@ -67,17 +67,17 @@ The existing **Python tools** stay: as reference implementation and **test oracl
 ## Architecture
 
 ```
-mftdisc/                    (Cargo workspace, open source)
-├─ crates/mftdisc-core      library without GUI:
+open-discgym/               (Cargo workspace, open source)
+├─ crates/discgym-core      library without GUI:
 │                           HID (hidapi) | replay CSV → degrees, zero point (rest + position check),
 │                           low-pass, shock / edge contact / wobble detection, "no data";
-│                           sessions and plan (files/SQLite), metrics.
+│                           recordings (files), summary values.
 │                           Tested headless against recordings/*.csv
-├─ crates/mftdisc-app       ONE application for Windows and Linux:
-│                           Bevy (2D/3D games) + bevy_egui (menus, plan, "due today",
-│                           measurement modes, history with charts), sound
-├─ crates/mftdisc-report    PDF/PNG report (typst or printpdf + plotters)
-└─ (feature) joystick       Linux only, uinput
+├─ crates/discgym           ONE application for Windows and Linux:
+│                           Bevy (2D/3D games) + bevy_egui (menus, live view,
+│                           recordings, history with charts), sound
+├─ crates/discgym-report    PDF/PNG report (typst or printpdf + plotters)
+└─ (feature) joystick       Linux uinput; Windows driver to be decided
 tools/ (Python)             stays: mft_probe, mft_guided, reference computations
 ```
 
@@ -92,8 +92,9 @@ HID device | replay CSV ──► source              ← the ONLY place that re
                               │                   "no data" > 0.5 s
       ┌───────────────┬───────┴────────┬──────────────────────┐
       ▼               ▼                ▼                      ▼
-  live view      measurement       joystick            live stream (UDP 127.0.0.1)
-  (M2)           (M3, zero-phase)  (M5, Linux uinput)         ▼
+  live view      recording and     joystick            live stream (UDP 127.0.0.1)
+  (M2)           analysis (M3,     (M5)                       ▼
+                 zero-phase)
                       ▼                                external games
                   report (M4, PNG/PDF)
 ```
@@ -191,5 +192,5 @@ The repository should look and behave like a professional open-source tool from 
 
 1. **SmartScreen:** unsigned `.exe` files show "Windows protected your PC". Users then have to choose "More info → Run anyway", or the file is signed. Signing costs money; cost and procedure are **[unverified]**.
 2. **PDF generation** in Rust (`typst` vs. `printpdf`) **[unverified, check in spike]**.
-3. **Joystick on Windows** needs an extra driver **[unverified]**; currently not planned.
+3. **Joystick on Windows** needs a virtual-controller driver **[unverified]**; choose one for M5 (maintenance status, licence, installation).
 4. **WebAssembly build** of the app as a no-install alternative: possible later.

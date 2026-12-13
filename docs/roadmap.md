@@ -2,7 +2,9 @@
 
 ## Goal in one sentence
 
-**Use the MFT Challenge Disc with open, local software on Linux and Windows: measure balance, follow personal trend values over weeks, and play tilt games, without the original vendor software.**
+**Give the USB version of the MFT Challenge Disc (`17b5:0010`) open, local software for Linux and Windows: live view, recording with analysis, tilt games and use as a joystick.**
+
+open-discgym is **not** a replacement for the vendor's current Bluetooth boards or mobile apps. It is meant for the older USB board, which is no longer actively supported.
 
 ## Why
 
@@ -17,19 +19,20 @@
 |---|---|---|
 | M1 | **Protocol understood** (done) | [`protocol.md`](protocol.md) describes byte by byte what the board sends (and whether it needs a start command). Tilting forward, backward, left and right can be identified unambiguously in the raw data. The sample rate is known. |
 | M2 | **Core library** | A live view shows the tilt x/y in degrees. Zero-point calibration works. Runs without root on Linux (udev rule) and without a driver on Windows. Tested against recorded raw data, without a board. |
-| M3 | **Measurement mode "hold still"** | 30 s test, two-legged or single-leg (left/right), eyes open/closed. Result: path length, mean velocity, 95 % ellipse, time in target area. Every session is stored as one row in a CSV file. |
-| M4 | **History** | One command produces a chart (PNG/PDF) of the values over the sessions, left and right separately, e.g. to discuss with a coach or physiotherapist. |
-| M5 | **Joystick mode** | The board appears as a virtual joystick (Linux, uinput). Neverball can be played with it, with adjustable deadzone and sensitivity. |
-| M6 | *(optional)* **Own games and further modes** | e.g. limits of stability in 8 directions, reaction, follow a track, blind mode, a small game of our own. |
+| M3 | **Recording and analysis** | Start/stop a recording from the live view. Every recording is stored as raw CSV plus one summary row (duration, SD/RMS per axis, path length, mean angular velocity, time in a zone, edge contacts). Definitions documented. |
+| M4 | **History** | One command produces a chart (PNG/PDF) of the summary values over the recordings, e.g. to discuss with a coach or physiotherapist. |
+| M5 | **Joystick mode** | The board appears as a virtual gamepad: Linux via uinput, Windows to be decided (needs a virtual-controller driver). A third-party game such as Neverball can be played with it, with adjustable dead zone and sensitivity. |
+| M6 | **Own games** | Original tilt games (see [`applications.md`](applications.md), section D). |
 
 The order is also the priority. M1 is the prerequisite for everything else.
 
 ## Out of scope
 
+- **No exercise programmes.** The software offers no exercises, training plans or tests to follow. It shows, records, analyses, plays and acts as a joystick. What someone trains is decided by them and their physiotherapist or coach.
+- **No replacement for the vendor's current products.** Bluetooth boards and the mobile apps are not targeted.
 - **No clone of the vendor software.** No copies of its games, graphics, texts or score formulas, and no program that is essentially similar to it.
 - **No redistribution of vendor files.** Nothing from the vendor software is checked into this repository.
 - **No diagnoses, no norm values.** The values are personal trend values, for comparison with oneself only.
-- **No training prescriptions.** The software does not decide what to train, for how long, or when to train on one leg.
 
 ## Framework rules
 
