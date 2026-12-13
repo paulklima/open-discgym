@@ -15,6 +15,9 @@ cd "$(dirname "$0")/.."
 [ $# -eq 4 ] || { echo "usage: $0 TARGET VERSION OUTDIR BINARY" >&2; exit 64; }
 target="$1"; version="$2"; outdir="$3"; binary="$4"
 python="${PYTHON:-python3}"
+# zip stores local time: UTC keeps the archive the same on every machine.
+TZ=UTC
+export TZ
 
 epoch="${SOURCE_DATE_EPOCH:-}"
 [ -n "$epoch" ] || epoch="$(git log -1 --format=%ct 2>/dev/null || true)"
@@ -28,6 +31,8 @@ fi
 name="discgym-${version}-${target}"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 mkdir "$stage/$name"
 cp "$binary" README.md LICENSE-MIT LICENSE-APACHE CHANGELOG.md "$stage/$name/"
 chmod 644 "$stage/$name"/*

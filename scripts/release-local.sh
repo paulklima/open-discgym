@@ -11,8 +11,9 @@
 #   discgym-<version>-x86_64-pc-windows-gnu.zip        (+ .cdx.json SBOM)
 #   THIRD_PARTY_LICENSES.txt, SHA256SUMS
 # Differences to the real release: Windows is the gnu cross build (mingw) instead of msvc
-# with static CRT, and the Linux build runs here instead of on ubuntu-latest. The dry run
-# of the workflow itself on GitHub: see CONTRIBUTING.md, "Releases".
+# with static CRT. Linux: `make dist` runs this in the build container (Debian 12), as the
+# release workflow does; natively (make CONTAINER=0 dist) it stops early when the host glibc
+# is newer than the release limit. The dry run on GitHub: see CONTRIBUTING.md, "Releases".
 # dist/<version> is only replaced when everything succeeded.
 set -eu
 cd "$(dirname "$0")/.."
@@ -47,26 +48,39 @@ fi
 host="$(rustc -vV | sed -n 's/^host: //p')"
 [ "$host" = "$linux" ] || { echo "release-local: needs a $linux host, this is $host" >&2; exit 1; }
 
+# Outside the build container: the Linux binary may need any symbol of this system's glibc,
+# so stop before building when it is newer than the release limit. In the container
+# (Debian 12, glibc 2.36) verify-dist.sh checks what the binary actually needs.
+glibc_max="$(scripts/versions.sh glibc)"; glibc_max="${glibc_max#glibc=}"
+host_glibc="$(getconf GNU_LIBC_VERSION 2>/dev/null | sed -n 's/^glibc //p')"
+if [ "${DISCGYM_BUILD_CONTAINER:-0}" != 1 ] && { [ -z "$host_glibc" ] ||
+  [ "$(printf '%s\n%s\n' "$host_glibc" "$glibc_max" | sort -V | tail -n1)" != "$glibc_max" ]; }; then
+  echo "release-local: this system has glibc ${host_glibc:-(unknown)}; release binaries may need at most $glibc_max." >&2
+  echo "Build in the build container instead: make dist (without CONTAINER=0)." >&2
+  echo "Nothing was changed in $final." >&2
+  exit 1
+fi
+
 step "release preflight"
-strict=0
+dry_run=--dry-run
 if [ "$version" = "v$pkg_version" ]; then
-  strict=1
+  dry_run=""
 else
   case "$version" in
     v[0-9]*-*) ;;
     v[0-9]*) echo "release-local: $version does not match Cargo.toml (v$pkg_version)" >&2; exit 1 ;;
   esac
 fi
-if ! scripts/release-preflight.sh "v$pkg_version"; then
-  [ "$strict" = 0 ] || { echo "release-local: not releasable as $version" >&2; exit 1; }
-  echo "warning: a real release of v$pkg_version would stop here (see above)"
-fi
+# shellcheck disable=SC2086 # empty or one flag
+scripts/release-preflight.sh $dry_run "v$pkg_version" || { echo "release-local: not releasable as $version" >&2; exit 1; }
 
 # Build into a staging folder; replace $final only when everything succeeded.
 mkdir -p dist
 out="$(mktemp -d "dist/.${version}.XXXXXX")"
 log="$out.check.log"
 trap 'rm -rf "$out" "$log"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 step "checks (scripts/check.sh)"
 if ! DISCGYM_CHECK_STRICT=1 scripts/check.sh >"$log" 2>&1; then

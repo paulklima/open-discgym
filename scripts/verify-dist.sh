@@ -31,6 +31,8 @@ ok() { echo "  ok: $*"; }
 [ -d "$dir" ] || fail "no folder $dir"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 echo "== verify $dir ($version)"
 

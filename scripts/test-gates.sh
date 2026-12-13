@@ -23,16 +23,33 @@ esac
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 failures=0
 cases=0
 
-# The project without build output: target/ (large) and dist/ stay out, .git is not needed.
+# The project as git sees it: tracked files plus new, not ignored ones (with working-tree
+# changes). Never build output, private/, .claude/ or other ignored files. Without a usable
+# git (a worktree inside the build container), a tar copy with the same folders excluded.
 base="$work/base"
 mkdir "$base"
-tar -C "$repo" --exclude=./target --exclude=./dist --exclude=./.git -cf "$work/base.tar" .
+if git -C "$repo" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  git -C "$repo" ls-files -z -co --exclude-standard >"$work/files"
+  tar -C "$repo" --null -T "$work/files" --ignore-failed-read -cf "$work/base.tar" 2>/dev/null
+else
+  tar -C "$repo" --exclude=./target --exclude=./dist --exclude=./.git --exclude=./private \
+    --exclude=./.claude --exclude='*/target' --exclude='*/__pycache__' --exclude='*/.pytest_cache' \
+    --exclude='*/.ruff_cache' --exclude=./recordings/private -cf "$work/base.tar" .
+fi
 tar -C "$base" -xf "$work/base.tar"
-rm -f "$work/base.tar"
+rm -f "$work/base.tar" "$work/files"
 [ -x "$base/scripts/check.sh" ] || { echo "test-gates: copying the project failed" >&2; exit 1; }
+for d in private .claude target dist; do
+  [ ! -e "$base/$d" ] || { echo "test-gates: $d/ must not be copied" >&2; exit 1; }
+done
+# A git repository, so ruff applies .gitignore in the copies as in the project.
+if command -v git >/dev/null 2>&1; then git -C "$base" init -q; fi
+echo "test-gates: project copy $(du -sh "$base" | cut -f1) in $work"
 
 fresh() { # -> path of a new copy of the project
   c="$(mktemp -d "$work/copy.XXXXXX")"
@@ -83,10 +100,6 @@ printf '#!/bin/sh\nexit 0\n' > "$stubs/cargo-deny"
 chmod +x "$stubs/cargo" "$stubs/cargo-deny"
 stubbed() { PATH="$stubs:$PATH" "$@"; }
 # PATH without any folder that has ruff (for the strict-mode case).
-no_ruff_path="$stubs"
-old_ifs="$IFS"; IFS=:
-for d in $PATH; do [ -x "$d/ruff" ] || no_ruff_path="$no_ruff_path:$d"; done
-IFS="$old_ifs"
 
 quick_gates() {
   command -v ruff >/dev/null 2>&1 || { echo "test-gates: ruff is needed to prove the ruff gates" >&2; exit 1; }
@@ -112,7 +125,8 @@ quick_gates() {
   expect_fail "cargo deny [ERROR] with exit 0, colour on" "cargo deny reported an error" "$c" \
     env CARGO_STUB_DENY_ERROR=1 CARGO_TERM_COLOR=always PATH="$stubs:$PATH" scripts/check.sh
   expect_fail "strict mode without ruff" "ruff not installed" "$c" \
-    env DISCGYM_CHECK_STRICT=1 PATH="$no_ruff_path" scripts/check.sh
+    env DISCGYM_CHECK_STRICT=1 RUFF=gate-no-such-ruff PATH="$stubs:$PATH" scripts/check.sh
+  expect_fail "failing cargo fmt" "stub: cargo fmt failed" "$c" env CARGO_STUB_FAIL=fmt PATH="$stubs:$PATH" scripts/check.sh
 
   echo "== scripts/versions.sh --check"
   expect_pass "versions, unchanged copy" "$base" scripts/versions.sh --check
@@ -145,6 +159,8 @@ EOF
   for t in cargo-about cargo-cyclonedx x86_64-w64-mingw32-gcc; do printf '#!/bin/sh\nexit 0\n' > "$rstubs/$t"; done
   printf '#!/bin/sh\ncase "$1" in --print) echo "%s" ;; -vV) echo "host: x86_64-unknown-linux-gnu" ;; esac\n' \
     "$work/sysroot" > "$rstubs/rustc"
+  # An old host glibc, so the early glibc check passes and the build itself fails.
+  printf '#!/bin/sh\necho "glibc 2.17"\n' > "$rstubs/getconf"
   chmod +x "$rstubs"/*
   pkg="$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
   c="$(fresh)"; mkdir -p "$c/dist/v$pkg-local"; echo previous > "$c/dist/v$pkg-local/marker"
@@ -160,6 +176,11 @@ EOF
     failures=$((failures + 1))
   fi
 
+  newglibc="$work/new-glibc"; mkdir -p "$newglibc"
+  printf '#!/bin/sh\necho "glibc 9.99"\n' > "$newglibc/getconf"; chmod +x "$newglibc/getconf"
+  expect_fail "release-local natively on a newer glibc stops before building" "this system has glibc 9.99" "$c" \
+    env -u DISCGYM_BUILD_CONTAINER PATH="$newglibc:$rstubs:$PATH" scripts/release-local.sh
+
   echo "== scripts/release-preflight.sh"
   pkg="$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
   c="$(fresh)"; sed -i "s/^## \[Unreleased\].*/&\n\n## [$pkg] - 2000-01-01/" "$c/CHANGELOG.md"
@@ -167,6 +188,8 @@ EOF
   expect_fail "tag does not match Cargo.toml" "does not match" "$c" scripts/release-preflight.sh "v$pkg.1"
   c="$(fresh)"; sed -i "/^## \[$pkg\]/d" "$c/CHANGELOG.md"
   expect_fail "CHANGELOG without a section" "no section" "$c" scripts/release-preflight.sh "v$pkg"
+  expect_pass "dry run: CHANGELOG section missing is a warning" "$c" scripts/release-preflight.sh --dry-run "v$pkg"
+  expect_fail "dry run: tag mismatch stays fatal" "does not match" "$c" scripts/release-preflight.sh --dry-run "v$pkg.1"
 }
 
 rust_gates() {
@@ -187,6 +210,22 @@ EOF
 # --- artefacts ---------------------------------------------------------------------------
 
 sums() { (cd "$1" && rm -f SHA256SUMS && sha256sum -- * > SHA256SUMS); }
+
+patch_dll() { # exe new-name: renames every long DLL name (import table included), NUL-padded
+  python3 - "$1" "$2" <<'EOF'
+import re
+import sys
+
+path, new = sys.argv[1], sys.argv[2].encode()
+data = open(path, "rb").read()
+data, n = re.subn(
+    rb"[A-Za-z0-9_.-]{12,40}\.dll\x00", lambda m: new + b"\x00" * (len(m.group(0)) - len(new)), data, flags=re.I
+)
+if not n:
+    sys.exit("no DLL name to patch")
+open(path, "wb").write(data)
+EOF
+}
 
 dist_gates() { # dir version
   good="$1"; version="$2"
@@ -212,26 +251,19 @@ dist_gates() { # dir version
   expect_fail "discgym.exe is not a PE file" "no MZ header" "$base" scripts/verify-dist.sh "$d" "$version"
 
   d="$(new)"; unpack "$d"; printf 'MZ garbage' > "$work/u/$wname/discgym.exe"; pack_windows "$d"; sums "$d"
-  expect_fail "discgym.exe with MZ but no PE" "discgym.exe" "$base" scripts/verify-dist.sh "$d" "$version"
+  expect_fail "discgym.exe with MZ but no PE" "cannot read discgym.exe|not a PE32\+" "$base" scripts/verify-dist.sh "$d" "$version"
 
-  d="$(new)"; unpack "$d"
-  python3 - "$work/u/$wname/discgym.exe" <<'EOF'
-# Renames every long DLL name (import table included) to vcruntime140.dll, NUL-padded.
-import re
-import sys
-
-path = sys.argv[1]
-data = open(path, "rb").read()
-new = b"vcruntime140.dll"
-data, n = re.subn(
-    rb"[A-Za-z0-9_.-]{12,40}\.dll\x00", lambda m: new + b"\x00" * (len(m.group(0)) - len(new)), data, flags=re.I
-)
-if not n:
-    sys.exit("no DLL name to patch")
-open(path, "wb").write(data)
-EOF
+  d="$(new)"; unpack "$d"; patch_dll "$work/u/$wname/discgym.exe" vcruntime140.dll
   pack_windows "$d"; sums "$d"
   expect_fail "discgym.exe imports vcruntime140.dll" "runtime DLLs" "$base" scripts/verify-dist.sh "$d" "$version"
+
+  # msvc builds link the CRT statically, so even the Universal CRT must not be imported.
+  case "$wname" in
+    *-msvc)
+      d="$(new)"; unpack "$d"; patch_dll "$work/u/$wname/discgym.exe" ucrtbase.dll
+      pack_windows "$d"; sums "$d"
+      expect_fail "msvc discgym.exe imports ucrtbase.dll" "runtime DLLs" "$base" scripts/verify-dist.sh "$d" "$version" ;;
+  esac
 
   d="$(new)"; head -c 2000 "$good/$linux" > "$d/$linux"; sums "$d"
   expect_fail "truncated Linux archive" "$linux" "$base" scripts/verify-dist.sh "$d" "$version"
@@ -273,6 +305,10 @@ EOF
 
   d="$(new)"; echo "built in $base/crates/discgym" >> "$d/THIRD_PARTY_LICENSES.txt"; sums "$d"
   expect_fail "host path in an artefact" "build folder path" "$base" scripts/verify-dist.sh "$d" "$version"
+
+  d="$(new)"; echo "cache in /home/gate-user/.cargo" >> "$d/THIRD_PARTY_LICENSES.txt"; sums "$d"
+  expect_fail "home folder path in an artefact" "home folder path" "$base" \
+    env HOME=/home/gate-user scripts/verify-dist.sh "$d" "$version"
 }
 
 build_dist() { # -> verified artefacts in $work/dist, version v<pkg>-gates

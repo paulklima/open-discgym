@@ -7,8 +7,16 @@ name: CI
 on:
   push:
     branches: [main, develop, "feature/**", "release/**", "hotfix/**"]
+  # Pull requests into main (git-flow release/* and hotfix/*) get these checks from the
+  # release workflow, which calls this one; no second run.
   pull_request:
+    branches-ignore: [main]
   workflow_call:
+    inputs:
+      skip_coverage:
+        description: skip the coverage job (its tool is not pinned; the release skips it)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -88,6 +96,8 @@ jobs:
 
   coverage:
     name: Coverage
+    # inputs is empty on push and pull_request (!null is true); release.yml skips it.
+    if: ${{ !inputs.skip_coverage }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

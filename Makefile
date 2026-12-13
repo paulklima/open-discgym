@@ -7,6 +7,8 @@
 # Build container: when a tool is missing on this machine, every target runs in the build
 # container (container/Containerfile, via scripts/in-container.sh), so the host only needs
 # podman or docker. Force it with `make CONTAINER=1 ...`, or run natively with `CONTAINER=0`.
+# dist, all and fresh always use the container unless CONTAINER=0 is given: release
+# binaries are built in Debian 12 for the glibc limit (scripts/versions.sh).
 
 NICE_LEVEL ?= 10
 NICE       ?= nice -n $(NICE_LEVEL)
@@ -15,7 +17,10 @@ WIN_TARGET := x86_64-pc-windows-gnu
 TOOLS      := cargo rustc cargo-deny cargo-about cargo-cyclonedx ruff python3 objdump gzip x86_64-w64-mingw32-gcc
 MISSING     = $(foreach t,$(TOOLS),$(if $(shell command -v $(t)),,$(t))) \
               $(if $(shell python3 -c 'import pytest' 2>/dev/null && echo ok),,pytest) \
-              $(if $(wildcard $(shell rustc --print sysroot 2>/dev/null)/lib/rustlib/$(WIN_TARGET)),,rust-target:$(WIN_TARGET))
+              $(if $(wildcard $(shell RUSTUP_AUTO_INSTALL=0 rustc --print sysroot 2>/dev/null)/lib/rustlib/$(WIN_TARGET)),,rust-target:$(WIN_TARGET))
+# Release dry run: the container unless CONTAINER was given explicitly (or we are inside it).
+DIST_CONTAINER := $(if $(DISCGYM_BUILD_CONTAINER),0,$(if $(filter command line environment,$(origin CONTAINER)),$(CONTAINER),1))
+DIST_IN    := $(if $(filter 1,$(DIST_CONTAINER)),scripts/in-container.sh)
 CONTAINER  ?= $(if $(DISCGYM_BUILD_CONTAINER),0,$(if $(strip $(MISSING)),1,0))
 IN         := $(if $(filter 1,$(CONTAINER)),scripts/in-container.sh)
 CARGO      := $(IN) $(NICE) cargo
@@ -70,8 +75,8 @@ windows: ## optimised Windows build (target/x86_64-pc-windows-gnu/release/discgy
 run-replay: ## replay a recording: make run-replay RECORDING=recordings/<file>.csv
 	$(CARGO) run --locked -p discgym -- replay $(RECORDING)
 
-dist: ## local release dry run: archives, licences, SBOMs, SHA256SUMS in dist/ (VERSION=vX.Y.Z: strict)
-	$(IN) $(NICE) scripts/release-local.sh $(VERSION)
+dist: ## release dry run in the build container: archives, licences, SBOMs, SHA256SUMS in dist/ (VERSION=vX.Y.Z: strict)
+	$(DIST_IN) $(NICE) scripts/release-local.sh $(VERSION)
 
 test-gates: ## prove that check.sh, versions.sh and verify-dist.sh fail on bad input
 	$(IN) $(NICE) scripts/test-gates.sh

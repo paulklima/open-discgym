@@ -3,6 +3,7 @@
 # Runs all checks; CI runs this script too. Usage: scripts/check.sh  (from anywhere in the repo)
 # cargo-deny and ruff are skipped with a warning when not installed; everything else is required.
 # DISCGYM_CHECK_STRICT=1 (CI, release dry run) makes missing tools an error.
+# RUFF names the ruff command (default ruff).
 # scripts/test-gates.sh proves that each step fails on bad input.
 set -eu
 cd "$(dirname "$0")/.."
@@ -27,9 +28,10 @@ if have cargo-deny; then
   case "$out" in *"[ERROR]"*) echo "cargo deny reported an error"; exit 1;; esac
 else skip cargo-deny; fi
 # Separate commands: in `a && b`, a failing `a` does not stop a `set -e` script.
-if have ruff; then
-  step "ruff check";  ruff check .
-  step "ruff format"; ruff format --check .
+ruff="${RUFF:-ruff}"
+if have "$ruff"; then
+  step "ruff check";  "$ruff" check .
+  step "ruff format"; "$ruff" format --check .
 else skip ruff; fi
 step "pytest";       python3 -m pytest -q tests
 

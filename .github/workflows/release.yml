@@ -46,17 +46,20 @@ jobs:
           pkg="$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
           if [ "$EVENT" = push ]; then
             tag="$GITHUB_REF_NAME"
+            scripts/release-preflight.sh "$tag"
           else
             tag="v$pkg"
             echo "Dry run ($EVENT): no draft release; version $tag from Cargo.toml"
+            scripts/release-preflight.sh --dry-run "$tag"
           fi
-          scripts/release-preflight.sh "$tag"
           echo "version=$tag" >> "$GITHUB_OUTPUT"
 
   checks:
     name: CI
     needs: preflight
     uses: ./.github/workflows/ci.yml
+    with:
+      skip_coverage: true
 
   build:
     name: Build (${{ matrix.target }})
@@ -65,9 +68,11 @@ jobs:
       matrix:
         include:
           # Linux: built in the build container (Debian 12, container/Containerfile), so the
-          # binary needs no newer glibc than documented (checked in verify); ubuntu-latest's
+          # binary needs no newer glibc than documented (checked in verify); the runner's
           # glibc is newer. The same container runs `make CONTAINER=1 dist` locally.
-          - os: ubuntu-latest
+          # Pinned runner image: the build relies on its podman (in-container.sh falls back
+          # to docker).
+          - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             exe: discgym
             wrap: scripts/in-container.sh
@@ -207,6 +212,9 @@ jobs:
             [ "$draft" = true ] || { echo "release $VERSION exists and is published; not touching it" >&2; exit 1; }
             gh release upload "$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            # A version with a suffix (v1.2.0-rc.1) is marked as a pre-release.
+            pre=""
+            case "$VERSION" in *-*) pre=--prerelease ;; esac
+            gh release create "$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag $pre \
               --title "$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
           fi
