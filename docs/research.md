@@ -173,3 +173,41 @@ Guides on reverse engineering USB HID on Linux: [popovicu.com](https://popovicu.
 13. **The added value compared with the vendor app** is open raw data, clean measurement protocols and an honest history, not even more games.
 
 Values from this software are personal trend values, not norms and not diagnoses. It is training software, not a medical device.
+
+## 12. Similar boards, open software and joystick bridges (research round, 2026-12-13)
+
+**Software for this board (`17b5:0010`):** no third-party or open-source software and no published protocol analysis was found (GitHub, web, forums, Linux kernel sources). The ID only appears in the USB ID registry as "Lunatone MFT Sensor" ([usb-ids](https://usb-ids.gowdy.us/read/UD?restrict=1%3Fsort%3Dname), [devicehunt](https://devicehunt.com/view/type/usb/vendor/17B5)). The vendor's current software and apps are on its [support page](https://www.mft-bodyteamwork.com/en/support); whether they support the older USB sensor is [unverified].
+
+**Other sensor boards:**
+
+| Product | Sensor, connection | Status | Open software / protocol |
+|---|---|---|---|
+| BoBo Wobbly / Home 2.0 (Fitterfirst) | accelerometer, BLE [unverified] | current | BLE service and packet layout documented by [Wobblepad-Adapter](https://github.com/Ceratops-Code/Wobblepad-Adapter) (Apache-2.0, archived 2026-11) (verified) |
+| Dr. Wolff Balance-check 636 | removable sensor, PC software ([bodymedia](https://www.bodymedia.de/news/dr-wolff-balance-check-636-testet-stabilitaet/)) [unverified] | unclear | none found |
+| Posturomed + MicroSwing (Haider Bioswing) | measuring electronics on an oscillating platform ([bioswing](https://bioswing.de/en/trainingssysteme/produkte/balance-test/)) [unverified] | current | none found |
+| SMARTwobble (UK) | 15 Hz tilt sensor, wireless, games and "board as joystick" ([New Atlas](https://newatlas.com/smartwobble-interactive-wobbleboard/26050/)) [unverified] | probably inactive | none found |
+| TiltaGo | BLE tilt sensor ([Google Play](https://play.google.com/store/apps/details?id=com.cy.BalanceBoard&hl=en_US)) [unverified] | current | none found |
+| Kinvent | BLE | current | observed BLE commands in [kine-capteurs](https://github.com/laguinch/kine-capteurs) (no licence) [unverified] |
+| 3dRudder (foot controller) | tilt platform, enumerates as a standard joystick ([TechFuturae](https://www.techfuturae.com/vr/accessories/3drudder/)) | company reportedly closed in 2026 [unverified] | official SDKs, MIT ([3dRudder-js](https://github.com/3DRudder/3dRudder-js)) |
+| ICAROS | BLE controller | current | official BSD-3 BLE middleware ([gitlab](https://gitlab.com/icaros/controller)) (verified) |
+
+Nothing open was found for TOGU BalanceSensor, MFT Challenge Disc 2.0, GoBalance, Delora, TYMO or Sensbalance.
+
+**Open projects useful as inspiration** (concepts only; respect their licences):
+
+| Project | What | Licence |
+|---|---|---|
+| [Snafulator/wii-stomp](https://github.com/Snafulator/wii-stomp) | Wii Balance Board → uinput Xbox 360 pad or keyboard/mouse; rest calibration with settling time, dead zone, hysteresis, JSON profiles, replayable recordings | GPL-3.0 |
+| [Wobblepad-Adapter](https://github.com/Ceratops-Code/Wobblepad-Adapter) | BoBo board → Android gamepad (UHID); 5-pose calibration, smoothing, dead zone; Windows only via SendInput keys | Apache-2.0 |
+| [playAbilityTech/openrudder](https://github.com/playAbilityTech/openrudder) (MoveStick) | DIY IMU on a wobble board → USB HID gamepad, web configuration | MIT per README [unverified] |
+| [jgeumlek/WiimoteGlue](https://github.com/jgeumlek/WiimoteGlue) | uinput virtual gamepads incl. Wii Balance Board | MIT |
+| [lakshveerrao/smart-board](https://github.com/lakshveerrao/smart-board) | ESP32 + MPU6050 board → BLE keyboard, CSV stream | MIT |
+| [Yamakaky/joy](https://github.com/Yamakaky/joy) | Rust Joy-Con/Ring-Con protocol and virtual pad | MIT |
+
+**Lessons:**
+- **Proven pipeline for joystick mode:** rest calibration (with settling) → per-axis scaling → dead zone + hysteresis + smoothing → mapping profile → replayable recordings.
+- **Joystick backend:**
+  - Linux: uinput with an Xbox 360 identity works with Steam Input and most games.
+  - Windows: ViGEmBus is retired but still works; vJoy is DirectInput only and barely maintained; newer options exist (VIIPER, libvirtualhid) ([Coda](https://coda-apps.com/guides/what-is-vigembus), [LizardByte](https://app.lizardbyte.dev/2026-08-16-introducing-libvirtualhid-and-virtual-hid-driver/?lng=en-US)) [unverified]. Simplest fallback: keyboard events via SendInput, which some games ignore.
+- **Standard interfaces outlive vendors:** devices that enumerate as a plain gamepad (3dRudder, Cybershoes) stayed usable after support ended. Open protocol documentation plus a permissive licence is the lasting value.
+- **Niche:** no open software was found for any therapy-grade wobble board (MFT, TOGU, Sensamove, Dr. Wolff, Bioswing).
