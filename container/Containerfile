@@ -9,7 +9,7 @@
 #
 # The base image is pinned by digest (multi-arch index of debian:12-slim, 2026-12-13);
 # Debian packages from apt are not pinned and follow Debian 12 security updates.
-FROM docker.io/library/debian:12-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+FROM docker.io/library/debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 
 ARG RUST_VERSION
 ARG CARGO_DENY_VERSION
