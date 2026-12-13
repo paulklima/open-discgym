@@ -39,6 +39,7 @@ The user records whatever they do on the board; the software does not prescribe 
 | B3 | **Events** (own definitions, to be validated first) | **Edge contact:** stop reached (about ±10–11°). **Bump:** deflection beyond the stop. **Wobble:** share of fast oscillation, about 3–12 Hz | ★★ | M |
 | B4 | **History** | chart of summary values across recordings, filtered by label, with a **personal error band** (SEM/MDC), PDF/PNG plus CSV | ★★★ | M |
 | B5 | **Personal measurement error** | from several recordings under the same conditions → threshold for "probably a real change" | ★★ | S |
+| B6 | **FIT export** (optional) | a recording as a `.fit` file that the user imports by hand into Garmin Connect, Strava or intervals.icu (research §14). No upload from the app | ★★ | S |
 
 **On B3, to be honest:** "wobble" and edge contacts as counted here are our own definitions (hypotheses). Edge contacts and time at the edge are documented for wobble boards (research §9, Williams & Bentman 2014). There is no validated wobble metric for a 30 Hz tilt signal. Thresholds are checked first with hand tests (shake the board by hand, let it drop onto the stop).
 
