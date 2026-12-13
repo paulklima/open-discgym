@@ -19,6 +19,13 @@ step "versions";     scripts/versions.sh --check
 step "cargo fmt";    cargo fmt --all --check
 step "cargo clippy"; cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 step "cargo test";   cargo test --locked --workspace
+# Code behind cfg(windows) is not compiled on Linux: lint it for the Windows target too when
+# its standard library and the mingw linker are installed (sandbox, build container). CI's
+# Windows job lints it natively, so a missing target is only a warning, even in strict mode.
+if [ -d "$(rustc --print sysroot)/lib/rustlib/x86_64-pc-windows-gnu" ] && have x86_64-w64-mingw32-gcc; then
+  step "cargo clippy (Windows target)"
+  cargo clippy --locked --workspace --all-targets --all-features --target x86_64-pc-windows-gnu -- -D warnings
+else echo "warning: Rust std or mingw for x86_64-pc-windows-gnu not installed, Windows clippy skipped"; fi
 if have cargo-deny; then
   step "cargo deny"
   # cargo deny can log an [ERROR] and still exit 0 (e.g. when CARGO_HOME is not writable).

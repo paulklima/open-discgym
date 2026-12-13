@@ -354,6 +354,8 @@ mod imp {
 
     pub(crate) fn confirm_window(_: &egui::Context, _: &mut SystemPanel) {}
 
+    // Same methods as the Linux panel, so callers need no cfg; `self` is unused here.
+    #[allow(clippy::unused_self)]
     impl SystemPanel {
         /// Nothing to check again outside Linux.
         pub(crate) fn mark_stale(&mut self) {}
