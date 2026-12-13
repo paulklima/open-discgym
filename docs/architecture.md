@@ -69,7 +69,7 @@ The existing **Python tools** stay: as reference implementation and **test oracl
 ```
 open-discgym/               (Cargo workspace, open source)
 ├─ crates/discgym-core      library without GUI:
-│                           HID (hidapi) | replay CSV → degrees, zero point (rest + position check),
+│                           source (hidraw | hidapi | replay | stdin) → degrees, zero point (rest + position check),
 │                           low-pass, shock / edge contact / wobble detection, "no data";
 │                           recordings (files), summary values.
 │                           Tested headless against recordings/*.csv
@@ -175,6 +175,19 @@ The reference behaviour of the original software is an exponential moving averag
 - **Zero point:** 20 consecutive reports with a spread ≤ 0.3° per axis **and** a mean within ±5° of level. A still but tilted board (held at a stop, upright) gives the status `not_level` instead of a wrong zero point, which fixes the weakness of the vendor reference (`protocol.md`). Tested on the recordings: found within the first rest phase in `axes`, `stops`, `circle`, `drift` and `shock`; never while the board is held at a stop.
 - **Shock:** tilt beyond 15° on an axis. The mechanical stops are at about ±11–12.5°; hitting a stop by hand reads up to 13.2° for one report (live test 2026-12-13, `recordings/live-hand-20261213.csv`), so this cannot be a real tilt of a board lying on the floor. Measured on the recordings: hitting a stop by hand gives jumps of up to 5.6° per report and taps 3–7°, so the size of a jump cannot separate the two. Taps below 15° (live test: up to 4.8°) are therefore not flagged (**hypothesis:** harmless for live use because they last only 1–3 reports).
 - **No data:** no report for more than 0.5 s.
+
+## Source layer (implemented in `discgym-core`)
+
+`discgym_core::source` reads reports in a background thread and sends events through a channel: `Connected(description)`, `Report { data, time_s }`, `Disconnected(reason)`. `time_s` is on one monotonic clock per source, the same one `SourceHandle::now_s` reads, so it fits `Pipeline::push` and `Pipeline::status_at`. Dropping the handle stops the thread.
+
+- **Board (`spawn_hid`, cargo feature `hid`, on by default):**
+  - Linux: finds the hidraw node in sysfs (`HID_ID` of `17b5:0010`) and opens it **read-only** with std, so the read-only ACL of `tools/sensor/grant-access.sh` is enough (hidapi would open read-write). Windows: hidapi with its native backend.
+  - Never writes to the device.
+  - **Reconnect:** if the board is missing, cannot be opened or disappears, the source sends `Disconnected` and retries every 1 s; after re-plugging it sends `Connected` again. `Disconnected` is repeated only when the reason changes, not on every retry. A permission error names `grant-access.sh` and the udev rule. The ACL of `grant-access.sh` is lost on re-plug, so it must be run again.
+  - **Every `Connected` needs a new `Pipeline`:** the first report after opening is stale and only a fresh pipeline discards it (zero point is searched again).
+- **Recording (`spawn_replay`):** real-time pace from the recorded times, optionally looped; a loop skips the recording's stale first report.
+- **stdin (`spawn_stdin`):** JSON lines of `sensor stream --raw`, for a sandbox without USB access.
+- The HID path is tested with a fake device (reconnect logic) and a fake sysfs tree; on the board it is still to be checked by hand (**hypothesis** until then, as is the Windows path).
 
 ## Spike
 

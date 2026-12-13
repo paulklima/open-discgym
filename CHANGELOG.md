@@ -14,5 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Rust workspace: `discgym-core` (report parsing, tilt in degrees, replay of recordings) and the `discgym` binary (placeholder with `replay`).
 - `discgym-core` processing chain: One-Euro smoothing (chosen in a filter study), zero point that must be still **and** level, shock flag, "no data" status; tested against the recordings and independent Python references.
 - `discgym replay` shows zero point, tilt range and shocks of a recording.
+- `discgym-core` source layer: reports from the board (Linux hidraw read-only, Windows hidapi; reconnect after re-plugging), a recording at real-time pace or `sensor stream --raw` on stdin, delivered by a background thread over a channel. Cargo feature `hid` (default) for headless builds.
+- `discgym live` (the board over USB) and `discgym live --replay <csv>`; `discgym live --stdin` now uses the source layer.
 - Makefile (all targets at nice level 10) and a local release dry run (`make dist`).
 - CI for Linux and Windows, release workflow with SBOM, third-party licences and checksums.

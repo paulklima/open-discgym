@@ -13,6 +13,8 @@ publish = false
 [workspace.dependencies]
 discgym-core = { path = "crates/discgym-core" }
 proptest = "1"
+# Windows only (native backend, no C code); Linux reads hidraw read-only with std.
+hidapi = { version = "2.6", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

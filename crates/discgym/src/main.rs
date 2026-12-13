@@ -3,18 +3,23 @@
 //!
 //! The GUI (live view, recording, games, joystick) is not built yet. For now:
 //! - `discgym replay <csv>`: zero point, tilt range and shocks of a recording.
-//! - `discgym live --stdin`: live text view of reports piped in from
+//! - `discgym live`: live text view of the board over USB (reconnects after re-plugging).
+//! - `discgym live --replay <csv>`: the same for a recording, at real-time pace.
+//! - `discgym live --stdin`: the same for reports piped in from
 //!   `sensor stream --raw` (`tools/sensor/`), e.g. from a sandbox without USB access.
 
 use std::process::ExitCode;
 
-use std::io::{BufRead, IsTerminal, Write};
+use std::io::{IsTerminal, Write};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use discgym_core::source::{self, SourceEvent, SourceHandle};
 use discgym_core::{Frame, Pipeline, PipelineParams, Status, replay};
 
 const USAGE: &str = "usage: discgym replay <recording.csv>
+       discgym live                  (the board over USB; Ctrl+C ends)
+       discgym live --replay <recording.csv>
        sensor stream --raw --duration 60 | discgym live --stdin
        discgym --version";
 
@@ -45,29 +50,18 @@ fn live_line(t: f64, status: Status, f: Option<&Frame>) -> String {
     }
 }
 
-/// Live text view of reports from `sensor stream --raw` on stdin. Ends when stdin ends.
-fn live_stdin() -> ExitCode {
-    let (tx, rx) = mpsc::channel::<Vec<u8>>();
-    std::thread::spawn(move || {
-        for line in std::io::stdin().lock().lines() {
-            let Ok(line) = line else { break };
-            if let Some(report) = replay::parse_sensor_line(&line)
-                && tx.send(report).is_err()
-            {
-                break;
-            }
-        }
-    });
-    let start = Instant::now();
+/// Live text view of the reports of `source`. Ends when the source ends (stdin, replay);
+/// the board source runs until the program is stopped (Ctrl+C).
+fn live(source: &SourceHandle) -> ExitCode {
     let tty = std::io::stdout().is_terminal();
     let mut pipeline = Pipeline::new(PipelineParams::default());
     let mut last: Option<Frame> = None;
-    let mut next_print = start;
+    let mut next_print = Instant::now();
     let mut shocks = 0u64;
     loop {
-        let ended = match rx.recv_timeout(Duration::from_millis(50)) {
-            Ok(report) => {
-                match pipeline.push(&report, start.elapsed().as_secs_f64()) {
+        let ended = match source.events.recv_timeout(Duration::from_millis(50)) {
+            Ok(SourceEvent::Report { data, time_s }) => {
+                match pipeline.push(&data, time_s) {
                     Ok(Some(f)) => {
                         shocks += u64::from(f.shock);
                         last = Some(f);
@@ -77,12 +71,26 @@ fn live_stdin() -> ExitCode {
                 }
                 false
             }
+            Ok(SourceEvent::Connected(what)) => {
+                // A new connection starts a new pipeline: its first report is stale.
+                pipeline = Pipeline::new(PipelineParams::default());
+                last = None;
+                eprintln!("{}discgym: connected: {what}", if tty { "\n" } else { "" });
+                false
+            }
+            Ok(SourceEvent::Disconnected(why)) => {
+                eprintln!(
+                    "{}discgym: disconnected: {why}",
+                    if tty { "\n" } else { "" }
+                );
+                false
+            }
             Err(mpsc::RecvTimeoutError::Timeout) => false,
             Err(mpsc::RecvTimeoutError::Disconnected) => true,
         };
         let now = Instant::now();
         if now >= next_print || ended {
-            let t = start.elapsed().as_secs_f64();
+            let t = source.now_s();
             let line = live_line(t, pipeline.status_at(t), last.as_ref());
             if tty {
                 print!("\r{line:<90}");
@@ -102,9 +110,13 @@ fn live_stdin() -> ExitCode {
     }
 }
 
-fn summarise(path: &str) -> Result<String, String> {
+fn read_recording(path: &str) -> Result<Vec<replay::Sample>, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
-    let samples = replay::parse_csv(&text).map_err(|e| format!("{path}: {e}"))?;
+    replay::parse_csv(&text).map_err(|e| format!("{path}: {e}"))
+}
+
+fn summarise(path: &str) -> Result<String, String> {
+    let samples = read_recording(path)?;
     let mut pipeline = Pipeline::new(PipelineParams::default());
     let mut frames = Vec::with_capacity(samples.len());
     for s in &samples {
@@ -163,7 +175,15 @@ fn main() -> ExitCode {
             println!("discgym {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
-        ["live", "--stdin"] => live_stdin(),
+        ["live"] => live(&source::spawn_hid()),
+        ["live", "--stdin"] => live(&source::spawn_stdin()),
+        ["live", "--replay", path] => match read_recording(path) {
+            Ok(samples) => live(&source::spawn_replay(path, samples, false)),
+            Err(e) => {
+                eprintln!("discgym: {e}");
+                ExitCode::FAILURE
+            }
+        },
         ["replay", path] => match summarise(path) {
             Ok(s) => {
                 println!("{s}");
