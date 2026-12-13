@@ -4,7 +4,7 @@
 //!
 //! The window never runs as root (it refuses to start as root). An action shows the exact
 //! script first, including the file contents it writes; after confirming, a background
-//! thread runs it as one `pkexec /bin/sh -c <script>`, so the password dialog appears once
+//! thread runs it as one `pkexec env -i /bin/sh -c <script>`, so the password dialog appears once
 //! and the Bevy main thread never blocks. The status is checked again when the board
 //! connects or disconnects, so it follows a re-plug without clicking "Check".
 

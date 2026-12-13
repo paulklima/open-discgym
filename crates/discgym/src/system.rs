@@ -18,8 +18,8 @@
 //!   could change, and the script shown before it runs is all that runs. Each file is
 //!   written to a temp file next to the target and moved over it (atomic replace: a
 //!   failure leaves the previous file intact).
-//! - The window never runs as root and runs the script with `pkexec /bin/sh -c`; the CLI
-//!   with `sudo /bin/sh -c`, or directly when it already runs as root. `sudo` and `pkexec`
+//! - The window never runs as root and runs the script with `pkexec env -i /bin/sh -c`; the CLI
+//!   with `sudo env -i /bin/sh -c`, or directly when it already runs as root. `sudo` and `pkexec`
 //!   are taken only from fixed system directories. Either way the password is asked once.
 //!   A failing step makes the script exit with [`EXIT_STEP_FAILED`] and name the step, a
 //!   failing udev hook (files already changed) with [`EXIT_HOOK_FAILED`], a refusal with
@@ -597,9 +597,9 @@ pub(crate) fn plan_uninstall(env: &Env, items: &[Item]) -> Plan {
 /// How the root script is started.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Elevation {
-    /// `sudo /bin/sh -c <script>` (terminal; asks for the password there).
+    /// `sudo env -i /bin/sh -c <script>` (terminal; asks for the password there).
     Sudo(PathBuf),
-    /// `pkexec /bin/sh -c <script>` (graphical password dialog).
+    /// `pkexec env -i /bin/sh -c <script>` (graphical password dialog).
     Pkexec(PathBuf),
     /// `/bin/sh -c <script>` without elevation: already root, or tests against a temp root.
     Direct,
@@ -626,8 +626,8 @@ impl Elevation {
     /// The command line that runs a script, for people (`<script>` stands for the text).
     pub(crate) fn describe(&self) -> String {
         match self.program() {
-            Some(p) => format!("{} /bin/sh -c <script>", p.display()),
-            None => "/bin/sh -c <script>".into(),
+            Some(p) => format!("{} env -i /bin/sh -c <script>", p.display()),
+            None => "env -i /bin/sh -c <script>".into(),
         }
     }
 }
@@ -692,22 +692,34 @@ impl Plan {
         )
     }
 
-    /// Runs the script as one `<elevation> /bin/sh -c <script>`, so the password is asked
-    /// once. `capture`: collect the output and return it (window); otherwise the output
+    /// The command that runs the script with `shell` (`/bin/sh`; tests use others):
+    /// `<elevation> /usr/bin/env -i <shell> -c <script>`. The shell starts with an empty
+    /// environment, so nothing from the caller (e.g. bash functions exported as
+    /// `BASH_FUNC_mv%%`, `ENV`, `BASH_ENV`) reaches the root shell; the script sets what
+    /// it needs itself. Without elevation the environment is cleared as well.
+    fn command(&self, elevation: &Elevation, shell: &str) -> Result<Command, String> {
+        let env = find_program("env").ok_or("env was not found in /usr/bin, /bin or /usr/sbin")?;
+        let mut cmd = if let Some(p) = elevation.program() {
+            let mut c = Command::new(p);
+            c.arg(env);
+            c
+        } else {
+            let mut c = Command::new(env);
+            c.env_clear();
+            c
+        };
+        cmd.args(["-i", shell, "-c"]).arg(self.script());
+        Ok(cmd)
+    }
+
+    /// Runs the script as one `<elevation> /usr/bin/env -i /bin/sh -c <script>`, so the
+    /// password is asked once. `capture`: collect the output and return it (window); otherwise the output
     /// goes to the terminal and sudo can ask there (CLI).
     pub(crate) fn run(&self, elevation: &Elevation, capture: bool) -> Result<String, String> {
         if self.is_empty() {
             return Ok(String::new());
         }
-        let mut cmd = match elevation.program() {
-            Some(p) => {
-                let mut c = Command::new(p);
-                c.arg("/bin/sh");
-                c
-            }
-            None => Command::new("/bin/sh"),
-        };
-        cmd.arg("-c").arg(self.script());
+        let mut cmd = self.command(elevation, "/bin/sh")?;
         let shown = elevation
             .program()
             .map_or_else(|| "/bin/sh".to_owned(), |p| p.display().to_string());
@@ -863,7 +875,7 @@ pub(crate) fn run_cli(
     for n in &plan.notes {
         let _ = writeln!(out, "{n}");
     }
-    let how = elevation.map_or_else(|| "/bin/sh -c <script>".into(), Elevation::describe);
+    let how = elevation.map_or_else(|| "env -i /bin/sh -c <script>".into(), Elevation::describe);
     // Not indented: the here-document delimiter must stay at the start of its line, so
     // the printed script can be copied as it is.
     let _ = write!(
@@ -878,8 +890,9 @@ pub(crate) fn run_cli(
     let Some(elevation) = elevation else {
         let _ = writeln!(
             err,
-            "discgym: sudo was not found in /usr/bin, /bin or /usr/sbin. As root, run: \
-             discgym system {action}"
+            "discgym: sudo was not found in /usr/bin, /bin or /usr/sbin. Save the script \
+             above (between the dashed lines) to a file and run it as root, e.g. \
+             su -c 'env -i /bin/sh /path/to/script.sh', or paste it into a root shell."
         );
         return 1;
     };
@@ -1210,7 +1223,10 @@ mod tests {
         );
         let out = String::from_utf8(out).unwrap();
         assert_eq!(code, 0);
-        assert!(out.contains("/usr/bin/sudo /bin/sh -c <script>"), "{out}");
+        assert!(
+            out.contains("/usr/bin/sudo env -i /bin/sh -c <script>"),
+            "{out}"
+        );
         assert!(
             out.contains("TAG+=\"uaccess\""),
             "the content is shown: {out}"
@@ -1393,12 +1409,94 @@ mod tests {
         let pkexec = t.script(
             "pkexec",
             &format!(
-                "printf '%s' \"$3\" > '{}'\nsleep 0.2\nexec \"$@\"\n",
+                "for a; do last=$a; done\nprintf '%s' \"$last\" > '{}'\nsleep 0.2\nexec \"$@\"\n",
                 seen.display()
             ),
         );
         plan.run(&Elevation::Pkexec(pkexec), true).unwrap();
         assert_eq!(std::fs::read_to_string(&seen).unwrap(), script);
+        assert_eq!(
+            std::fs::read_to_string(t.target()).unwrap(),
+            ITEMS[0].content
+        );
+    }
+
+    /// Risk: the caller's environment. Every way of running the script starts the shell
+    /// through `env -i`; without elevation the environment is cleared too.
+    #[test]
+    fn root_shell_gets_an_empty_environment() {
+        let mut plan = Plan::default();
+        plan.body.push_str("true\n");
+        let env = find_program("env").unwrap();
+        for (elevation, program) in [
+            (
+                Elevation::Sudo("/usr/bin/sudo".into()),
+                PathBuf::from("/usr/bin/sudo"),
+            ),
+            (
+                Elevation::Pkexec("/usr/bin/pkexec".into()),
+                PathBuf::from("/usr/bin/pkexec"),
+            ),
+            (Elevation::Direct, env.clone()),
+        ] {
+            let cmd = plan.command(&elevation, "/bin/sh").unwrap();
+            assert_eq!(cmd.get_program(), program.as_os_str());
+            let args: Vec<_> = cmd
+                .get_args()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect();
+            let start = usize::from(elevation != Elevation::Direct);
+            if start == 1 {
+                assert_eq!(args[0], env.to_string_lossy());
+            }
+            assert_eq!(args[start..start + 3], ["-i", "/bin/sh", "-c"], "{args:?}");
+            assert_eq!(args[start + 3], plan.script());
+        }
+    }
+
+    /// Where bash is installed: a hostile exported bash function (`BASH_FUNC_mv%%`) in
+    /// the caller's environment does not reach the root shell, even when it is bash.
+    #[test]
+    fn exported_bash_functions_have_no_effect() {
+        let Some(bash) = find_program("bash") else {
+            return;
+        };
+        let t = Tmp::new("bashfunc");
+        let env = t.env();
+        let marker = t.0.join("hijacked");
+        let hostile = format!(
+            "mv() {{ touch '{}'; }}; export -f mv; exec \"$@\"",
+            marker.display()
+        );
+        let pkexec = t.script(
+            "pkexec",
+            &format!(
+                "exec '{}' -c {} sh \"$@\"\n",
+                bash.display(),
+                sh_quote(&hostile)
+            ),
+        );
+        let plan = plan_install(&env, ITEMS);
+        let bash = bash.to_string_lossy();
+        // Without `env -i` the function would win: shown with bash directly.
+        let control = Command::new(&*bash)
+            .args(["-c", &hostile, "sh", &bash, "-c", "mv a b"])
+            .status()
+            .unwrap();
+        assert!(
+            control.success() && marker.exists(),
+            "the control case hijacks"
+        );
+        std::fs::remove_file(&marker).unwrap();
+
+        let mut cmd = plan.command(&Elevation::Pkexec(pkexec), &bash).unwrap();
+        let out = cmd.output().unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(!marker.exists(), "an exported function ran as root");
         assert_eq!(
             std::fs::read_to_string(t.target()).unwrap(),
             ITEMS[0].content
