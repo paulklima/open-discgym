@@ -12,8 +12,7 @@ RECORDING  ?= recordings/stops-20261211-174455.csv
 
 .DEFAULT_GOAL := help
 .PHONY: help check fmt fmt-check lint test test-rust test-python deny build release windows \
-        run-replay dist golden filter-study clean \
-        system-status system-install system-uninstall
+        run-replay dist golden filter-study clean
 
 help: ## show this list
 	@echo "open-discgym - make targets (all run with nice level $(NICE_LEVEL)):"
@@ -65,15 +64,6 @@ golden: ## regenerate the Rust golden values from the Python reference
 
 filter-study: ## rerun the filter study (table + docs/img/filter-study.png)
 	$(PYTHON) tools/analysis/filter_study.py --plot docs/img/filter-study.png
-
-system-status: ## Linux: is the udev rule installed, can this user read the board?
-	tools/system/system-config.sh status
-
-system-install: ## Linux: install the udev rule (asks for sudo; no re-plug needed)
-	tools/system/system-config.sh install
-
-system-uninstall: ## Linux: remove the udev rule again (asks for sudo)
-	tools/system/system-config.sh uninstall
 
 clean: ## remove build output (target/, dist/)
 	$(CARGO) clean

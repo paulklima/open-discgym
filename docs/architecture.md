@@ -183,7 +183,7 @@ The reference behaviour of the original software is an exponential moving averag
 - **Board (`spawn_hid`, cargo feature `hid`, on by default):**
   - Linux: finds the hidraw node in sysfs (`HID_ID` of `17b5:0010`) and opens it **read-only** with std, so the read-only ACL of `tools/sensor/grant-access.sh` is enough (hidapi would open read-write). Windows: hidapi with its native backend.
   - Never writes to the device.
-  - **Reconnect:** if the board is missing, cannot be opened or disappears, the source sends `Disconnected` and retries every 1 s; after re-plugging it sends `Connected` again. `Disconnected` is repeated only when the reason changes, not on every retry. A permission error names `grant-access.sh` and the udev rule. The ACL of `grant-access.sh` is lost on re-plug, so it must be run again.
+  - **Reconnect:** if the board is missing, cannot be opened or disappears, the source sends `Disconnected` and retries every 1 s; after re-plugging it sends `Connected` again. `Disconnected` is repeated only when the reason changes, not on every retry. A permission error names `discgym system install` (udev rule) and, as the temporary alternative, `grant-access.sh`; the window then points to its "System" section. The ACL of `grant-access.sh` is lost on re-plug, so it must be run again.
   - **Every `Connected` needs a new `Pipeline`:** the first report after opening is stale and only a fresh pipeline discards it (zero point is searched again).
 - **Recording (`spawn_replay`):** real-time pace from the recorded times, optionally looped; a loop skips the recording's stale first report.
 - **stdin (`spawn_stdin`):** JSON lines of `sensor stream --raw`, for a sandbox without USB access.
@@ -201,6 +201,15 @@ The reference behaviour of the original software is an exponential moving averag
 - **Linux libraries:** winit's `wayland-dlopen` is on, so libwayland is loaded at run time: the build needs no `libwayland-dev`, and the binary links only libc/libm/libgcc_s (X11 and xkbcommon are loaded at run time anyway).
 - **No display:** on Linux without `WAYLAND_DISPLAY`/`DISPLAY` the program says so and points to the text view instead of panicking.
 - **Size:** the release binary is about 62 MB (43 MB with all symbols stripped), Windows `.exe` 54 MB; reducing it (e.g. `strip = "symbols"`, `opt-level`) is open.
+
+## System integration (implemented in `discgym`, Linux)
+
+Release users only get the binary, so the system files open-discgym needs are embedded in it and installed by the program itself: `discgym system status | install [--dry-run] | uninstall [--dry-run]`, and the same in the "System" section of the live view window. Other systems print that nothing is needed (HID needs no driver).
+
+- **Items** (`crates/discgym/src/system.rs`, `ITEMS`): name, target path, embedded content, legacy paths, hook. Today one item: the udev rule `70-mft-challenge-disc.rules` (`include_str!` of the repository file, the single source) at `/etc/udev/rules.d/`, hook `udevadm control --reload-rules` + `udevadm trigger --action=change --subsystem-match=hidraw --subsystem-match=usb` (no re-plug needed).
+- **Migration:** installed files start with a "Managed by open-discgym" line. `status` reports per item not installed / up to date / outdated (content differs from this version) / legacy file present, plus whether the board node exists and is readable; it exits 1 if something needs action. `install` writes missing or outdated items and removes legacy paths; `uninstall` removes both.
+- **Privileges:** the program never runs as root. It writes the new content into a private temp folder (mode 0700) and runs `install -D -m 0644`, `rm -f` and the hooks as root: the CLI with `sudo` per command (printed before it runs; `--dry-run` only prints), the window as one `pkexec /bin/sh -c <script>` in a background thread after a confirmation dialog that shows the script (one password dialog). Without `pkexec` the window shows the terminal command instead.
+- **Tests:** status, install, outdated → update, legacy removal, uninstall, dry run and the single-shell path run against a temp root without root rights and without hooks. Not tested in the sandbox: the real `/etc`, `sudo`, `pkexec` and udev.
 
 ## Spike
 

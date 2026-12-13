@@ -9,6 +9,9 @@
 
 use super::{Device, SourceHandle, run_device, spawn};
 
+#[cfg(target_os = "linux")]
+pub use imp::find as find_hidraw;
+
 /// Hint when the board is missing.
 const NOT_FOUND: &str = "board not found (USB 17b5:0010): is it plugged in?";
 
@@ -31,12 +34,15 @@ mod imp {
     use std::path::{Path, PathBuf};
 
     use super::{Device, NOT_FOUND};
-    use crate::source::{PRODUCT_ID, VENDOR_ID};
+    use crate::source::{NO_PERMISSION, PRODUCT_ID, VENDOR_ID};
 
     const SYS_HIDRAW: &str = "/sys/class/hidraw";
 
-    /// The first hidraw node in `sys` (a copy of `/sys/class/hidraw`) that belongs to the board.
-    pub(super) fn find(sys: &Path) -> Option<PathBuf> {
+    /// The hidraw node of the board (`/dev/hidrawN`), found in `sys` (normally
+    /// `/sys/class/hidraw`, a copy in tests). The node itself may not exist, e.g. in a
+    /// container. Linux only.
+    #[must_use]
+    pub fn find(sys: &Path) -> Option<PathBuf> {
         let id = format!("HID_ID=0003:{VENDOR_ID:08X}:{PRODUCT_ID:08X}");
         let mut names: Vec<_> = std::fs::read_dir(sys)
             .ok()?
@@ -56,8 +62,9 @@ mod imp {
     pub(super) fn open_error(node: &Path, e: &std::io::Error) -> String {
         if e.kind() == ErrorKind::PermissionDenied {
             format!(
-                "no permission to read {}: run tools/sensor/grant-access.sh (temporary, again \
-                 after every re-plug) or install the udev rule 70-mft-challenge-disc.rules",
+                "{NO_PERMISSION} {}: run `discgym system install` once (installs the udev rule \
+                 70-mft-challenge-disc.rules). Temporary alternative from the source tree: \
+                 tools/sensor/grant-access.sh (again after every re-plug)",
                 node.display()
             )
         } else {
@@ -122,8 +129,11 @@ mod imp {
             let e = std::io::Error::from(ErrorKind::PermissionDenied);
             let msg = open_error(Path::new("/dev/hidraw7"), &e);
             assert!(msg.contains("/dev/hidraw7"));
+            assert!(msg.contains("discgym system install"));
             assert!(msg.contains("tools/sensor/grant-access.sh"));
-            assert!(msg.contains("70-mft-challenge-disc.rules"));
+            assert!(crate::source::is_permission_error(&msg));
+            let other = open_error(Path::new("/dev/hidraw7"), &ErrorKind::NotFound.into());
+            assert!(!crate::source::is_permission_error(&other));
         }
     }
 }

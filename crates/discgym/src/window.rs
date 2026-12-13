@@ -13,10 +13,11 @@ use bevy::prelude::*;
 use bevy::winit::WinitSettings;
 use bevy_egui::egui::{self, Align2, Color32, FontId, Pos2, Stroke};
 use bevy_egui::{EguiContexts, EguiPlugin, EguiPrimaryContextPass};
-use discgym_core::source::SourceHandle;
+use discgym_core::source::{SourceHandle, is_permission_error};
 use discgym_core::{Status, Tilt};
 
 use crate::live_state::LiveState;
+use crate::system_ui::{self, PERMISSION_HINT, SystemPanel};
 use crate::view::{
     EDGE_DEG, LEVEL_ZONE_DEG, RING_STEP_DEG, SAFETY_LINE, VIEW_RANGE_DEG, alpha_u8, at_edge,
     deg_to_px, shock_marker_visible, status_label, status_message, tilt_to_screen,
@@ -65,6 +66,7 @@ pub(crate) fn run(source: SourceHandle) -> ExitCode {
         .insert_resource(WinitSettings::continuous())
         .insert_resource(Source(Mutex::new(source)))
         .init_resource::<Live>()
+        .init_resource::<SystemPanel>()
         .add_systems(Startup, spawn_camera)
         .add_systems(Update, (poll_source, keys).chain())
         .add_systems(EguiPrimaryContextPass, draw)
@@ -116,7 +118,11 @@ fn keys(
     }
 }
 
-fn draw(mut contexts: EguiContexts, mut live: ResMut<Live>) -> Result {
+fn draw(
+    mut contexts: EguiContexts,
+    mut live: ResMut<Live>,
+    mut system: ResMut<SystemPanel>,
+) -> Result {
     let ctx = contexts.ctx_mut()?.clone();
     let mut root = egui::Ui::new(
         ctx.clone(),
@@ -128,12 +134,22 @@ fn draw(mut contexts: EguiContexts, mut live: ResMut<Live>) -> Result {
     egui::Panel::left("panel")
         .resizable(false)
         .exact_size(270.0)
-        .show(&mut root, |ui| side_panel(ui, &mut live.0));
+        .show(&mut root, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| side_panel(ui, &mut live.0, &mut system));
+        });
     egui::CentralPanel::default().show(&mut root, |ui| target(ui, &live.0));
+    system_ui::confirm_window(&ctx, &mut system);
     Ok(())
 }
 
-fn side_panel(ui: &mut egui::Ui, live: &mut LiveState) {
+/// The board exists but this user may not read it.
+fn no_permission(live: &LiveState) -> bool {
+    live.disconnected
+        .as_deref()
+        .is_some_and(is_permission_error)
+}
+
+fn side_panel(ui: &mut egui::Ui, live: &mut LiveState, system: &mut SystemPanel) {
     ui.heading("open-discgym");
     ui.label("Live view");
     ui.separator();
@@ -170,7 +186,12 @@ fn side_panel(ui: &mut egui::Ui, live: &mut LiveState) {
         );
         ui.end_row();
     });
-    if let Some(why) = &live.disconnected {
+    if no_permission(live) {
+        ui.colored_label(
+            Color32::from_rgb(230, 90, 80),
+            "No permission to read the board: see \"System\" below.",
+        );
+    } else if let Some(why) = &live.disconnected {
         ui.label(format!("Disconnected: {why}"));
     }
     if live.ended {
@@ -188,6 +209,8 @@ fn side_panel(ui: &mut egui::Ui, live: &mut LiveState) {
         live.recalibrate();
     }
     ui.label("Esc quits.");
+    ui.separator();
+    system_ui::section(ui, system, no_permission(live));
     ui.separator();
     ui.label(egui::RichText::new(SAFETY_LINE).strong());
 }
@@ -241,7 +264,12 @@ fn target(ui: &mut egui::Ui, live: &LiveState) {
         );
     }
 
-    if let Some(msg) = status_message(status, live.disconnected.as_deref()) {
+    let why = if no_permission(live) {
+        Some(PERMISSION_HINT)
+    } else {
+        live.disconnected.as_deref()
+    };
+    if let Some(msg) = status_message(status, why) {
         let galley = painter.layout(
             msg,
             FontId::proportional(24.0),
