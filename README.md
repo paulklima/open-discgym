@@ -9,11 +9,11 @@
 
 All local, no account, no cloud.
 
-> **Status:** early. The USB protocol is understood and documented ([`docs/protocol.md`](docs/protocol.md)). The Python tools in `tools/` can read, record and replay the board. The main application (Rust, program name `discgym`) is being designed, see [`docs/architecture.md`](docs/architecture.md) and [`docs/roadmap.md`](docs/roadmap.md).
+> **Status: preview (0.1.0).** The USB protocol is understood and documented ([`docs/protocol.md`](docs/protocol.md)). The program `discgym` has a live view (window and text) and sets up access to the board on Linux. **Not in 0.1.0 yet:** recording with analysis (M3), history (M4), joystick mode (M5) and games (M6), see [`docs/roadmap.md`](docs/roadmap.md). Windows builds are **experimental and untested** on the board.
 
 ## Looking for software for the MFT Challenge Disc USB?
 
-The official software and documentation are available from the manufacturer's [support page](https://www.mft-bodyteamwork.com/en/support). open-discgym is an independent alternative for the **older USB board**: open source, runs on Linux as well as Windows, keeps all data in plain files and adds a joystick mode.
+The official software and documentation are available from the manufacturer's [support page](https://www.mft-bodyteamwork.com/en/support). open-discgym is an independent alternative for the **older USB board**: open source, runs on Linux as well as Windows, keeps all data in plain files and will add a joystick mode.
 
 It does **not** offer exercise programmes, and it is **not** meant to replace the manufacturer's current Bluetooth boards or mobile apps.
 
@@ -25,7 +25,7 @@ It does **not** offer exercise programmes, and it is **not** meant to replace th
 
 | Hardware | Connection | Linux | Windows | Notes |
 |---|---|---|---|---|
-| **MFT Challenge Disc, USB version** (`17b5:0010`, "Lunatone MFT Sensor") | USB cable | ✅ supported | 🚧 planned | the board this project is for |
+| **MFT Challenge Disc, USB version** (`17b5:0010`, "Lunatone MFT Sensor") | USB cable | ✅ supported | 🧪 experimental | the board this project is for |
 | MFT Challenge Disc 2.0 / Digital | Bluetooth | ❌ | ❌ | out of scope, use the manufacturer's app |
 | Other MFT discs with a Bluetooth sensor (e.g. Fit Disc 2.0) | Bluetooth | ❌ | ❌ | out of scope |
 | MFT discs without a sensor | – | – | – | nothing to read |
@@ -35,11 +35,10 @@ It does **not** offer exercise programmes, and it is **not** meant to replace th
 
 | Feature | Linux | Windows | Where |
 |---|---|---|---|
-| Detect the board, read tilt in degrees | ✅ | 🚧 | `tools/` (Python), later `discgym` |
-| Record raw data (CSV), replay recordings | ✅ | 🚧 | `tools/mft_probe.py`, `tools/mft_guided.py` |
-| JSON output for scripts | ✅ | ❌ | `tools/analysis/` | analysis scripts (numpy/scipy), e.g. the [filter study](docs/architecture.md#filter-for-the-live-signal-study-2026-12-13) |
-| `tools/system/` | `system-config.sh install / status / uninstall`: manages the system configuration (udev rule) |
-| `tools/sensor/` |
+| Detect the board, read tilt in degrees | ✅ | 🧪 | `discgym`, `tools/` (Python) |
+| Access to the board without root | ✅ | not needed | `discgym system install` or the "System" section of the window |
+| Record raw data (CSV), replay recordings | ✅ | 🚧 | `tools/mft_probe.py`, `tools/mft_guided.py`; replay also in `discgym` |
+| JSON output for scripts | ✅ | ❌ | `tools/sensor/` |
 | Live view (window) | ✅ | 🧪 | `discgym` (milestone M2); Linux tested on the board by hand, Windows builds but is untested |
 | Recording with analysis | 🚧 | 🚧 | M3 |
 | History chart / PDF | 🚧 | 🚧 | M4 |
@@ -59,7 +58,31 @@ It does **not** offer exercise programmes, and it is **not** meant to replace th
 
 Details, evidence and conversion to degrees: [`docs/protocol.md`](docs/protocol.md).
 
-## Quick start (Linux, on the machine the board is plugged into)
+## Getting started (release download)
+
+1. Download the archive for your system from [GitHub Releases](https://github.com/paulklima/open-discgym/releases), together with `SHA256SUMS`:
+   - Linux: `discgym-v0.1.0-x86_64-unknown-linux-gnu.tar.gz`
+   - Windows (**experimental, untested on the board**): `discgym-v0.1.0-x86_64-pc-windows-msvc.zip`
+2. Verify the download (in the download folder): `sha256sum --ignore-missing -c SHA256SUMS` (Linux) or `Get-FileHash <archive>` in PowerShell and compare with the line in `SHA256SUMS` (Windows).
+3. Extract it and change into the folder: `tar -xzf discgym-v0.1.0-x86_64-unknown-linux-gnu.tar.gz && cd discgym-v0.1.0-x86_64-unknown-linux-gnu` (Linux), or "Extract all" (Windows, then run `discgym.exe` from that folder).
+4. **Linux, once:** let your user read the board without root:
+   ```bash
+   ./discgym system install     # installs a udev rule, asks for your sudo password; no re-plug needed
+   ./discgym system status      # check: "up to date" and "readable by <you>"
+   ```
+   It prints every command before running it (`--dry-run` only prints). `./discgym system uninstall` removes the rule again. The live view window can do the same in its "System" section (password dialog via `pkexec`).
+   **Windows:** nothing to set up, the board needs no driver.
+5. Start it:
+   ```bash
+   ./discgym                         # live view window (R recalibrates, Esc quits)
+   ./discgym live                    # text view in the terminal (Ctrl+C ends)
+   ./discgym --replay recording.csv  # window for a recording, without a board
+   ./discgym --help                  # all commands
+   ```
+
+0.1.0 is a **preview**: it shows the board live. Recording with analysis (M3), history (M4), joystick mode (M5) and games (M6) come later.
+
+## Quick start for developers (Linux, from the source tree)
 
 ```bash
 python3 tools/mft_probe.py                     # device, interfaces, driver, hidraw node
@@ -68,12 +91,13 @@ python3 tools/mft_probe.py --read 20 --csv recordings/my-tilt.csv
 python3 tools/mft_guided.py --list             # guided recordings (protocol tests)
 cargo run --release -p discgym                 # live view window (R recalibrates, Esc quits)
 cargo run --release -p discgym -- --replay recordings/live-hand-20261213.csv   # without a board
+make                                           # list of build targets (checks, release, dist)
 ```
 
 Tilt the board **by hand** while testing software. Never stand on it for software tests.
 
 **Access without sudo**, choose one:
-- **Permanent:** `tools/system/system-config.sh install` installs the udev rule `70-mft-challenge-disc.rules` (access only to this board, for the logged-in user). `status` shows what is installed, `uninstall` removes it again. Same as `make system-install` / `system-status` / `system-uninstall`.
+- **Permanent:** `cargo run --release -p discgym -- system install` installs the udev rule `70-mft-challenge-disc.rules` (embedded in the binary; access only to this board, for the logged-in user). `system status` shows what is installed and whether the board is readable, `system uninstall` removes it again.
 - **Temporary:** run `tools/sensor/grant-access.sh`. The access is gone after re-plugging the board.
 
 **Without a board:** every tool can replay the recordings in `recordings/`, e.g. `python3 tools/mft_guided.py axes --replay recordings/tilt-hand.csv --fast`.
@@ -85,13 +109,14 @@ Tilt the board **by hand** while testing software. Never stand on it for softwar
 | `tools/mft_probe.py` | find the device, decode the HID descriptor, read reports (stdlib only, read-only) |
 | `tools/mft_guided.py` | guided, labelled recordings for protocol tests (stdlib only) |
 | `tools/sensor/` | `sensor info/read/stream`: JSON output for scripts and sandboxed agents ([README](tools/sensor/README.md)) |
-| `crates/` | Rust workspace: `discgym-core` (protocol, tilt, replay) and the `discgym` application (in development) |
+| `tools/analysis/` | analysis scripts (numpy/scipy), e.g. the [filter study](docs/architecture.md#filter-for-the-live-signal-study-2026-12-13) |
+| `crates/` | Rust workspace: `discgym-core` (protocol, tilt, sources) and the `discgym` application (live view, `discgym system`) |
 | `tests/` | Python tests without hardware (`python3 -m pytest tests/`) |
 | `Makefile` | build targets (`make` lists them); every target runs with nice level 10 |
 | `scripts/check.sh` | runs all checks (Rust and Python), the same as CI |
 | `recordings/` | raw recordings of the board, tilted by hand, used as test fixtures |
 | `docs/` | [protocol](docs/protocol.md), [architecture](docs/architecture.md), [roadmap](docs/roadmap.md), [applications](docs/applications.md), [research](docs/research.md) |
-| `70-mft-challenge-disc.rules` | udev rule for access without root |
+| `70-mft-challenge-disc.rules` | udev rule for access without root; embedded in `discgym` and installed by `discgym system install` |
 
 ## Safety
 

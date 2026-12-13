@@ -9,8 +9,13 @@
 //! - `discgym live --replay <csv>`: the same for a recording, at real-time pace.
 //! - `discgym live --stdin`: the same for reports piped in from
 //!   `sensor stream --raw` (`tools/sensor/`), e.g. from a sandbox without USB access.
+//! - `discgym system status | install | uninstall`: the udev rule for access without
+//!   root (Linux; see [`system`]).
 
 mod live_state;
+#[cfg(target_os = "linux")]
+mod system;
+mod system_ui;
 mod view;
 mod window;
 
@@ -30,6 +35,8 @@ const USAGE: &str = "usage: discgym                        (live view window, th
        discgym live                  (text view, the board over USB; Ctrl+C ends)
        discgym live --replay <recording.csv>
        sensor stream --raw --duration 60 | discgym live --stdin
+       discgym system status | install [--dry-run] | uninstall [--dry-run]
+                                     (Linux: access to the board without root)
        discgym --version";
 
 /// How often the live text view prints a line.
@@ -172,6 +179,23 @@ fn summarise(path: &str) -> Result<String, String> {
     Ok(out.join("\n"))
 }
 
+/// `discgym system ...`: Linux only; other systems need nothing.
+fn system(args: &[&str]) -> ExitCode {
+    #[cfg(target_os = "linux")]
+    {
+        system::cli(args)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = args;
+        println!(
+            "Nothing to set up on this system: the board is a standard USB HID device and \
+             needs no driver or rule (Windows support is experimental)."
+        );
+        ExitCode::SUCCESS
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args
@@ -205,6 +229,7 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        ["system", rest @ ..] => system(rest),
         ["replay", path] => match summarise(path) {
             Ok(s) => {
                 println!("{s}");

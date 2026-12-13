@@ -48,7 +48,10 @@ pedantic = { level = "warn", priority = -1 }
 module_name_repetitions = "allow"
 cast_precision_loss = "allow"
 
+# Size (Linux x86_64, 0.1.0 preview): strip = "debuginfo" 62 MB; strip = true (symbols too)
+# 43 MB. Measured but not adopted: lto = "fat" 41 MB (slower builds), opt-level = "s" 35 MB
+# (unmeasured effect on frame rate).
 [profile.release]
 lto = "thin"
 codegen-units = 1
-strip = "debuginfo"
+strip = true

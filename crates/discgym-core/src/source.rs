@@ -44,8 +44,21 @@ use crate::replay::{Sample, parse_sensor_line};
 
 #[cfg(feature = "hid")]
 mod hid;
+#[cfg(all(feature = "hid", target_os = "linux"))]
+pub use hid::find_hidraw;
 #[cfg(feature = "hid")]
 pub use hid::spawn_hid;
+
+/// Start of the [`SourceEvent::Disconnected`] reason when the board exists but this user
+/// may not read it (Linux).
+pub const NO_PERMISSION: &str = "no permission to read";
+
+/// Whether a [`SourceEvent::Disconnected`] reason says that the board exists but this
+/// user may not read it, so the user interface can point to the fix.
+#[must_use]
+pub fn is_permission_error(reason: &str) -> bool {
+    reason.starts_with(NO_PERMISSION)
+}
 
 /// USB vendor ID of the board.
 pub const VENDOR_ID: u16 = 0x17B5;

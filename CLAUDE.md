@@ -24,7 +24,7 @@ An agent in a sandbox or container sees **no USB device**. Therefore:
 - **Direct read access:** when `sensor` is exposed to the sandbox (`call list`), the agent can read the board itself: `sensor info|read|stream`, see [`tools/sensor/README.md`](tools/sensor/README.md).
   - The board must still be moved by a person, by hand.
   - `tools/sensor/` runs on the host as the user. Keep it read-only, change it only in separate commits and point those out.
-  - Exit code 3 means missing permission: the user runs `tools/sensor/grant-access.sh` or installs the udev rule.
+  - Exit code 3 means missing permission: the user runs `tools/sensor/grant-access.sh` or `discgym system install` (udev rule).
 
 ## Vendor software and legal
 
@@ -65,12 +65,11 @@ An agent in a sandbox or container sees **no USB device**. Therefore:
 | `tools/mft_probe.py` | find the device, decode the HID descriptor, read reports and save them as CSV |
 | `tools/mft_guided.py` | guided, labelled recordings for protocol tests (replayable) |
 | `tools/sensor/` | read-only host tool with JSON output (`info`, `read`, `stream`); `grant-access.sh` for temporary access |
-| `crates/` | Rust workspace: `discgym-core` (no GUI), `discgym` (application) |
+| `crates/` | Rust workspace: `discgym-core` (no GUI), `discgym` (application; `discgym system` installs system files such as the udev rule, add future ones to `ITEMS` in `crates/discgym/src/system.rs`) |
 | `tests/` | pytest suite, runs without hardware |
 | `Makefile` | build targets for humans (`make help`), nice level 10 |
 | `scripts/check.sh` | all checks (fmt, clippy, tests, deny, ruff, pytest), same as CI |
 | `recordings/` | raw recordings (hand-tilted) used as fixtures |
 | `docs/` | protocol, architecture, roadmap, applications, research |
 | `.casket/` | development sandbox (casket): image recipe, Rust toolchain feature |
-| `tools/system/` | `system-config.sh install/status/uninstall` for system configs (udev rule); add future system files to its `ITEMS` list |
-| `70-mft-challenge-disc.rules` | udev rule for access without root |
+| `70-mft-challenge-disc.rules` | udev rule for access without root; single source, embedded in `discgym` (`include_str!`) |
