@@ -211,3 +211,28 @@ Nothing open was found for TOGU BalanceSensor, MFT Challenge Disc 2.0, GoBalance
   - Windows: ViGEmBus is retired but still works; vJoy is DirectInput only and barely maintained; newer options exist (VIIPER, libvirtualhid) ([Coda](https://coda-apps.com/guides/what-is-vigembus), [LizardByte](https://app.lizardbyte.dev/2026-08-16-introducing-libvirtualhid-and-virtual-hid-driver/?lng=en-US)) [unverified]. Simplest fallback: keyboard events via SendInput, which some games ignore.
 - **Standard interfaces outlive vendors:** devices that enumerate as a plain gamepad (3dRudder, Cybershoes) stayed usable after support ended. Open protocol documentation plus a permissive licence is the lasting value.
 - **Niche:** no open software was found for any therapy-grade wobble board (MFT, TOGU, Sensamove, Dr. Wolff, Bioswing).
+
+## 13. Feature ideas from comparable products (research round, 2026-12-13)
+
+Ideas only, described generically. No vendor graphics, texts, game designs or score formulas. Rated for our scope (live view, recording and analysis, games, joystick).
+
+| Area | Idea | Seen at | Use |
+|---|---|---|---|
+| Live view | dot in a target circle; optional 3D board that follows the real board; degree readout and report rate | [BoBo review](https://singletrackworld.com/tech/2021/02/bobo-balance-home-interactive-balance-training/), [WobbleHero](https://github.com/rengglian/WobbleHero) (verified) | ★★★ |
+| Live view | movement trace / replay of a run | BoBo review (verified) | ★★★ |
+| Live view | spectrum view (expert, optional) | Dr. Wolff [unverified] | ★★ |
+| Recording | start/stop by hotkey, raw CSV always free; works offline, data local | WobbleHero, [BoBo review](https://bangedupbills.com/2022/05/31/reviewing-bobo-home-bobo-pro-2-0/) (verified); Kinvent paywalls CSV [unverified] | ★★★ |
+| Analysis | path length, mean velocity, range per axis, time in zone; direction comparison as plain data | TYMO, BoBo [partly unverified] | ★★★ |
+| Analysis | local PDF summary, archive with trend over time | MFT, Kinvent, Sensamove [unverified] | ★★ |
+| Games | tilt maze / ball table, gate runner or slalom, lander/pinball physics; **use both axes** | WobbleHero, GoBalance (verified), Wii Fit | ★★★ |
+| Games | difficulty via zone size and speed; seeded courses with a local leaderboard | WobbleHero (verified), TYMO [unverified] | ★★★ |
+| Games | calm mode (no flashing, sound off, reduced motion) | TYMO trial [unverified] | ★★★ |
+| Games | up to 4 players taking turns on one board | [GoBalance](https://apps.apple.com/us/app/gobalance/id6478463324) (verified) | ★★ |
+| Joystick | virtual gamepad and/or keys; dead zone, sensitivity per direction, invert, hysteresis, response curve; JSON profile per game; pause switch for the mapping | [wii-stomp](https://github.com/Snafulator/wii-stomp), [WobblePad](https://github.com/Ceratops-Code/WobblePad) (verified); 3dRudder [unverified] | ★★★ |
+| Usability | one-key zero; calibration preview (old → new) confirmed before saving; keyboard/replay fallback without a board | WobbleHero, wii-stomp (verified) | ★★★ |
+| Usability | local user profiles; clean reconnect with a clear device status | BoBo reviews (verified) | ★★★ |
+| Motivation | personal bests per day/week/month; unlockable games only as an option | GoBalance (verified), Wii Fit | ★★★ / ★ |
+
+**Out of scope** (seen at competitors): training programmes and plans, norm-based tests and weak-point reports, joint-specific rehab routines, camera trainers, diagnostic posturography, patient databases, AI insights, paid workout content, cloud accounts.
+
+**User complaints to avoid:** app cannot be closed after the board disconnects; no user profiles; no history (only screenshots); results not viewable without the board; games that misbehave (test against recordings); few repetitive games and motion sickness; games using only one axis; small screens; results screens that look interactive but are not; too sensitive at rest (accidental input); paywalled export.
