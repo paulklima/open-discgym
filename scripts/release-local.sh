@@ -68,10 +68,12 @@ out="$(mktemp -d "dist/.${version}.XXXXXX")"
 log="$out.check.log"
 trap 'rm -rf "$out" "$log"' EXIT
 
-step "checks (scripts/check.sh, log: $log)"
+step "checks (scripts/check.sh)"
 if ! DISCGYM_CHECK_STRICT=1 scripts/check.sh >"$log" 2>&1; then
   tail -n 60 "$log" >&2
-  echo "release-local: checks failed (last 60 lines above). Nothing was changed in $final." >&2
+  mv "$log" dist/release-local-checks.log
+  echo "release-local: checks failed (last 60 lines above, all in dist/release-local-checks.log)." >&2
+  echo "Nothing was changed in $final." >&2
   exit 1
 fi
 echo "all checks passed"

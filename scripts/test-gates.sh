@@ -138,6 +138,28 @@ EOF
   expect_fail "version without a recorded SHA-256" "no SHA-256" "$base" \
     env PATH="$fake:$PATH" container/fetch-tools.sh install "$work/fetched" ruff=0.0.1
 
+  echo "== scripts/release-local.sh keeps the previous dist/ on failure (tools stubbed)"
+  rstubs="$work/release-stubs"
+  mkdir -p "$rstubs" "$work/sysroot/lib/rustlib/x86_64-pc-windows-gnu"
+  cp "$stubs/cargo" "$stubs/cargo-deny" "$rstubs/"
+  for t in cargo-about cargo-cyclonedx x86_64-w64-mingw32-gcc; do printf '#!/bin/sh\nexit 0\n' > "$rstubs/$t"; done
+  printf '#!/bin/sh\ncase "$1" in --print) echo "%s" ;; -vV) echo "host: x86_64-unknown-linux-gnu" ;; esac\n' \
+    "$work/sysroot" > "$rstubs/rustc"
+  chmod +x "$rstubs"/*
+  pkg="$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
+  c="$(fresh)"; mkdir -p "$c/dist/v$pkg-local"; echo previous > "$c/dist/v$pkg-local/marker"
+  # The stub cargo builds nothing, so packaging fails after the staging folder exists.
+  expect_fail "release-local with a failing build" "target/release/discgym" "$c" \
+    env PATH="$rstubs:$PATH" scripts/release-local.sh
+  cases=$((cases + 1))
+  left="$(cd "$c/dist" && ls -A | grep -v -x -e "v$pkg-local" || true)"
+  if [ "$(cat "$c/dist/v$pkg-local/marker" 2>/dev/null)" = previous ] && [ -z "$left" ]; then
+    echo "  ok   previous dist/v$pkg-local kept, no staging leftovers"
+  else
+    echo "  FAIL previous dist/v$pkg-local changed or leftovers: $left" >&2
+    failures=$((failures + 1))
+  fi
+
   echo "== scripts/release-preflight.sh"
   pkg="$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
   c="$(fresh)"; sed -i "s/^## \[Unreleased\].*/&\n\n## [$pkg] - 2000-01-01/" "$c/CHANGELOG.md"
