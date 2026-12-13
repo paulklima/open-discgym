@@ -30,8 +30,9 @@ def main():
                         continue
                     data = bytes(int(r[f"b{k}"]) for k in range(int(r["length"])))
                     p = sensor.parse_report(data)
-                    w.writerow([rec.name, i, p["raw"]["a"], p["raw"]["b"], p["raw"]["byte4"],
-                                p["deg"]["x"], p["deg"]["y"]])
+                    w.writerow(
+                        [rec.name, i, p["raw"]["a"], p["raw"]["b"], p["raw"]["byte4"], p["deg"]["x"], p["deg"]["y"]]
+                    )
     print(out)
 
 
