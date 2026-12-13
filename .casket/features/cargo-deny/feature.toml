@@ -7,6 +7,3 @@ name = "cargo-deny"
 kind = "github-release"
 package = "EmbarkStudios/cargo-deny"
 
-[cache]
-# RustSec advisory database (cargo deny fetches it into $CARGO_HOME).
-paths = ["~/.cargo/advisory-dbs"]
