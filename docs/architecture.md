@@ -244,6 +244,8 @@ Every check runs locally with `scripts/check.sh` and in CI (`.github/workflows/c
 
 **In the dev sandbox:** `cargo-deny`, `cargo-about`, `cargo-cyclonedx` and `ruff` are casket project features (`.casket/features/*`: official release binaries, checksum-verified, version pinned in `.casket/config.toml`). `cargo llvm-cov` runs only in CI (it needs the LLVM tools, which the Rust feature leaves out to stay small).
 
+**On a host without the tools:** `make` falls back to the build container `container/Containerfile` (Debian 12, same pinned versions, same checksum-verified downloads; run by `scripts/in-container.sh` with podman or docker). Debian 12 keeps the glibc requirement of the Linux binary at 2.35.
+
 ## Tools and access
 
 - **Dev sandbox:** development runs in a casket sandbox. Rust comes as the casket project feature `.casket/features/rust/` (rustc, cargo, clippy, rustfmt, standard library for `x86_64-pc-windows-gnu`; official packages, sha256-verified, without rustup). The version is pinned in `.casket/config.toml` under `[features.pin.rust]`. Only what cannot be moved into the feature goes into `Casket.Containerfile`: mingw-w64 (linker for Windows) and the `-dev` headers for hidapi and Bevy. Every change to the feature, the Containerfile or the project config must be approved on the host at the next start.
