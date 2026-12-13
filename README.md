@@ -36,7 +36,7 @@ It does **not** offer exercise programmes, and it is **not** meant to replace th
 | Feature | Linux | Windows | Where |
 |---|---|---|---|
 | Detect the board, read tilt in degrees | ✅ | 🧪 | `discgym`, `tools/` (Python) |
-| Access to the board without root | 🧪 | not needed | `discgym system install` or the "System" section of the window; the previous version was host-tested, the reworked one in 0.1.0 is pending a host test |
+| Access to the board without root | ✅ | not needed | `discgym system install` or the "System" section of the window |
 | Record raw data (CSV) | ✅ | ❌ | `tools/mft_probe.py`, `tools/mft_guided.py` (Linux only) |
 | Replay recordings | ✅ | 🧪 | `discgym replay`, `discgym --replay`; the Python tools with `--replay` |
 | JSON output for scripts | ✅ | ❌ | `tools/sensor/` |
@@ -79,7 +79,7 @@ Details, evidence and conversion to degrees: [`docs/protocol.md`](docs/protocol.
    ./discgym system status      # check: "up to date" and "readable by <you>"
    ```
    It prints every command before running it (`--dry-run` only prints). `./discgym system uninstall` removes the rule again. The live view window can do the same in its "System" section (password dialog via `pkexec`).
-   This was host-tested in its previous version; the reworked version in 0.1.0 still needs a host test (🧪, see [`docs/testing.md`](docs/testing.md)). The temporary alternative without a permanent rule is `tools/sensor/grant-access.sh` from the source tree.
+   Host-tested on Linux ([`docs/testing.md`](docs/testing.md)). The temporary alternative without a permanent rule is `tools/sensor/grant-access.sh` from the source tree.
    **Windows:** nothing to set up, the board needs no driver. The `.exe` is not signed, so Windows SmartScreen may show "Windows protected your PC": choose "More info" → "Run anyway" only if the checksum from step 2 matched.
 5. Start it:
    ```bash
