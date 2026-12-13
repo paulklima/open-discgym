@@ -31,6 +31,16 @@ It runs `cargo fmt`, `cargo clippy -D warnings`, `cargo test`, `cargo deny`, `ru
 - **Python tools** (`tools/`): standard library only. numpy/scipy are fine for analysis scripts and test oracles.
 - If you change the conversion in `tools/sensor/sensor.py`, regenerate the Rust golden values: `python3 crates/discgym-core/tests/data/make_golden.py`.
 
+## Releases
+
+Before tagging a release, run the local dry run of the release workflow:
+
+```sh
+scripts/release-local.sh
+```
+
+It runs all checks, builds the Linux and Windows archives, `THIRD_PARTY_LICENSES.txt`, the CycloneDX SBOMs and `SHA256SUMS` into `dist/`, and verifies them.
+
 ## Licence
 
 By contributing you agree that your contribution is dual licensed under MIT OR Apache-2.0, as stated in the [README](README.md#license).
