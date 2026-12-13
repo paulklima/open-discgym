@@ -37,7 +37,8 @@ It does **not** offer exercise programmes, and it is **not** meant to replace th
 |---|---|---|---|
 | Detect the board, read tilt in degrees | ✅ | 🚧 | `tools/` (Python), later `discgym` |
 | Record raw data (CSV), replay recordings | ✅ | 🚧 | `tools/mft_probe.py`, `tools/mft_guided.py` |
-| JSON output for scripts | ✅ | ❌ | `tools/sensor/` |
+| JSON output for scripts | ✅ | ❌ | `tools/analysis/` | analysis scripts (numpy/scipy), e.g. the [filter study](docs/architecture.md#filter-for-the-live-signal-study-2026-12-13) |
+| `tools/sensor/` |
 | Live view | 🚧 | 🚧 | `discgym` (milestone M2) |
 | Recording with analysis | 🚧 | 🚧 | M3 |
 | History chart / PDF | 🚧 | 🚧 | M4 |
