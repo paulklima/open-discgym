@@ -1,0 +1,16 @@
+[package]
+name = "discgym-core"
+description = "Device protocol, tilt conversion and replay for the MFT Challenge Disc (USB) - no GUI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

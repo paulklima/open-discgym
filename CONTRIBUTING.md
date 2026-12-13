@@ -1,0 +1,36 @@
+# Contributing to open-discgym
+
+Thanks for your interest! open-discgym is free software for the USB version of the MFT Challenge Disc. Please read [`docs/roadmap.md`](docs/roadmap.md) for the scope first: live view, recording with analysis, games and joystick mode. Exercise programmes and support for other boards are out of scope for now.
+
+## Ground rules
+
+- **English** everywhere: code, comments, docs, commit messages.
+- **No vendor files:** no binaries, extracted or decompiled files, graphics, sounds, texts or code from the manufacturer's software. Device knowledge is described in our own words in [`docs/protocol.md`](docs/protocol.md).
+- **Not a medical device:** values are personal trend values, not norms or diagnoses. Word outputs accordingly.
+- **Testing with the board:** tilt it **by hand**. Never stand on it to test software.
+- **Testable without hardware:** new code needs tests that replay recordings from `recordings/`. A replay is not the board: say so when something was only tested on recordings.
+- **No personal data** in issues, commits or recordings.
+
+## Workflow
+
+- Branches follow git-flow: `main` holds releases, `develop` is the integration branch. Branch `feature/<name>` from `develop` and open the pull request against `develop`.
+- Keep commits focused; describe *why* in the commit message.
+- Add an entry under `[Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md) for user-visible changes.
+
+## Checks
+
+Run all checks locally before opening a pull request:
+
+```sh
+scripts/check.sh
+```
+
+It runs `cargo fmt`, `cargo clippy -D warnings`, `cargo test`, `cargo deny`, `ruff` and `pytest`, the same as CI. Tools that are not installed are skipped with a warning; CI runs them all.
+
+- **Rust:** toolchain pinned in `rust-toolchain.toml`. `unsafe` is forbidden. New dependencies must pass `cargo deny` (permissive licences only) and need a short justification in the pull request.
+- **Python tools** (`tools/`): standard library only. numpy/scipy are fine for analysis scripts and test oracles.
+- If you change the conversion in `tools/sensor/sensor.py`, regenerate the Rust golden values: `python3 crates/discgym-core/tests/data/make_golden.py`.
+
+## Licence
+
+By contributing you agree that your contribution is dual licensed under MIT OR Apache-2.0, as stated in the [README](README.md#license).

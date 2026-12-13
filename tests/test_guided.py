@@ -1,4 +1,5 @@
 """Tests for tools/mft_guided.py - no board needed, replaying recordings."""
+
 import csv
 import json
 import sys
@@ -93,6 +94,7 @@ def test_every_movement_waits_for_enter():
 
 class FakeKeyboard:
     """Simulates ENTER after a few polls."""
+
     active = True
 
     def __init__(self, after=10):
@@ -127,9 +129,9 @@ def test_gap_is_detected(tmp_path):
             if 10 < self.t_virt < 12:  # 2 s nothing
                 return None
             return d
+
     source = GapSource(RECORDING, fast=True)
-    res = g.record(source, g.steps_for("drift"), tmp_path / "d.csv", g.Display(False),
-                   g.Keyboard(False), countdown=0)
+    res = g.record(source, g.steps_for("drift"), tmp_path / "d.csv", g.Display(False), g.Keyboard(False), countdown=0)
     assert not res["check"]["technical_ok"]
     assert any("gap" in p for p in res["check"]["problems"])
 

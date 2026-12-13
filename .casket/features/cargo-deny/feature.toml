@@ -1,0 +1,12 @@
+# cargo-deny: dependency, licence and advisory checks (deny.toml).
+# Prebuilt release binary, checked against the published .sha256.
+# Version: [features.pin.cargo-deny] in .casket/config.toml.
+name = "cargo-deny"
+
+[upstream]
+kind = "github-release"
+package = "EmbarkStudios/cargo-deny"
+
+[cache]
+# RustSec advisory database (cargo deny fetches it into $CARGO_HOME).
+paths = ["~/.cargo/advisory-dbs"]

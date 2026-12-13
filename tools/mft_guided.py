@@ -22,6 +22,7 @@ confirmed at the end that everything was done as shown.
 
 Without a board (testing, demo): --replay recordings/tilt-hand.csv [--fast]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -47,9 +48,9 @@ NOMINAL_HZ = 30
 
 
 class Step(NamedTuple):
-    phase: str           # label in the CSV
-    duration: float      # seconds recorded
-    text: str            # instruction
+    phase: str  # label in the CSV
+    duration: float  # seconds recorded
+    text: str  # instruction
     enter: bool = False  # wait for ENTER first (a movement starts)
 
 
@@ -69,8 +70,10 @@ def p_axes(rounds):
     s = [Step("rest", 6, REST)]
     for _ in range(rounds):
         for key, text in DIRECTIONS:
-            s += [Step(key, HOLD, f"Slowly tilt by hand {text}, about half as far as possible, and HOLD", True),
-                  Step("rest", 5, BACK)]
+            s += [
+                Step(key, HOLD, f"Slowly tilt by hand {text}, about half as far as possible, and HOLD", True),
+                Step("rest", 5, BACK),
+            ]
     return s
 
 
@@ -78,8 +81,10 @@ def p_stops(rounds):
     s = [Step("rest", 6, REST)]
     for _ in range(rounds):
         for key, text in DIRECTIONS:
-            s += [Step(f"{key}-stop", HOLD, f"Tilt by hand {text} until the rim touches the floor, and HOLD", True),
-                  Step("rest", 5, BACK)]
+            s += [
+                Step(f"{key}-stop", HOLD, f"Tilt by hand {text} until the rim touches the floor, and HOLD", True),
+                Step("rest", 5, BACK),
+            ]
     return s
 
 
@@ -88,10 +93,15 @@ def p_angles(rounds):
     for _ in range(rounds):
         for key, text in (("front", "to the FRONT"), ("right", "to the RIGHT")):
             for k, deg in enumerate((5, 10, 15)):
-                s.append(Step(f"{key}-{deg:02d}deg", 8,
-                              f"Tilt {text} until the phone shows {deg}°, and HOLD"
-                              + ("" if k else " (continues without ENTER: 10°, 15°, stop)"),
-                              enter=(k == 0)))
+                s.append(
+                    Step(
+                        f"{key}-{deg:02d}deg",
+                        8,
+                        f"Tilt {text} until the phone shows {deg}°, and HOLD"
+                        + ("" if k else " (continues without ENTER: 10°, 15°, stop)"),
+                        enter=(k == 0),
+                    )
+                )
             s.append(Step(f"{key}-stop", 8, f"Tilt {text} to the stop - read the angle on the phone and REMEMBER it"))
             s.append(Step("rest", 5, BACK))
     return s
@@ -100,10 +110,12 @@ def p_angles(rounds):
 def p_circle(rounds):
     s = [Step("rest", 5, REST)]
     for _ in range(rounds):
-        s += [Step("circle-cw", 12, "Slowly tilt in a circle CLOCKWISE (seen from above), about 4 s per turn", True),
-              Step("rest", 5, BACK),
-              Step("circle-ccw", 12, "Slowly tilt in a circle COUNTER-CLOCKWISE, about 4 s per turn", True),
-              Step("rest", 5, BACK)]
+        s += [
+            Step("circle-cw", 12, "Slowly tilt in a circle CLOCKWISE (seen from above), about 4 s per turn", True),
+            Step("rest", 5, BACK),
+            Step("circle-ccw", 12, "Slowly tilt in a circle COUNTER-CLOCKWISE, about 4 s per turn", True),
+            Step("rest", 5, BACK),
+        ]
     return s
 
 
@@ -111,10 +123,19 @@ def p_upright(rounds):
     s = [Step("rest", 5, REST)]
     for _ in range(rounds):
         for key, text in (("front", "FRONT"), ("back", "BACK"), ("left", "LEFT"), ("right", "RIGHT")):
-            s += [Step(f"upright-{key}-down", 8, f"Hold the board VERTICALLY in your hands, {text} edge DOWN, keep still", True),
-                  Step("rest", 5, LAY_DOWN)]
-        s += [Step("upside-down", 8, "Hold the board flat UPSIDE DOWN (top side facing down), keep still", True),
-              Step("rest", 5, LAY_DOWN)]
+            s += [
+                Step(
+                    f"upright-{key}-down",
+                    8,
+                    f"Hold the board VERTICALLY in your hands, {text} edge DOWN, keep still",
+                    True,
+                ),
+                Step("rest", 5, LAY_DOWN),
+            ]
+        s += [
+            Step("upside-down", 8, "Hold the board flat UPSIDE DOWN (top side facing down), keep still", True),
+            Step("rest", 5, LAY_DOWN),
+        ]
     return s
 
 
@@ -122,18 +143,32 @@ def p_rotate(rounds):
     s = [Step("rotation-000", 10, REST)]
     for _ in range(rounds):
         for deg in (90, 180, 270, 360):
-            s += [Step("rotating", 6, f"Turn the board flat on the floor by 90° clockwise (total {deg}°), then let go", True),
-                  Step(f"rotation-{deg % 360:03d}", 10, REST)]
+            s += [
+                Step(
+                    "rotating",
+                    6,
+                    f"Turn the board flat on the floor by 90° clockwise (total {deg}°), then let go",
+                    True,
+                ),
+                Step(f"rotation-{deg % 360:03d}", 10, REST),
+            ]
     return s
 
 
 def p_shock(rounds):
     s = [Step("rest", 5, REST)]
     for _ in range(rounds):
-        s += [Step("tap", 6, "Leave the board flat, tap the rim LIGHTLY from the side 3x with a finger", True),
-              Step("rest", 5, REST),
-              Step("slide", 6, "Hold the board flat and slide it HORIZONTALLY back and forth over the floor (no tilting)", True),
-              Step("rest", 5, REST)]
+        s += [
+            Step("tap", 6, "Leave the board flat, tap the rim LIGHTLY from the side 3x with a finger", True),
+            Step("rest", 5, REST),
+            Step(
+                "slide",
+                6,
+                "Hold the board flat and slide it HORIZONTALLY back and forth over the floor (no tilting)",
+                True,
+            ),
+            Step("rest", 5, REST),
+        ]
     return s
 
 
@@ -157,6 +192,7 @@ PROTOCOLS = {
 def steps_for(name, rounds=None):
     fn, default_rounds, _ = PROTOCOLS[name]
     return fn(rounds or default_rounds)
+
 
 # --------------------------------------------------------------------------- sources
 
@@ -197,12 +233,12 @@ def load_replay(path: Path) -> list[tuple[float, bytes]]:
                 header = r
                 continue
             if header:
-                d = dict(zip(header, r))
+                d = dict(zip(header, r, strict=False))
                 n = int(d["length"])
                 rows.append((float(d["time"]), bytes(int(d[f"b{k}"]) for k in range(n))))
             else:
                 n = int(r[1])
-                rows.append((float(r[0]), bytes(int(x) for x in r[2:2 + n])))
+                rows.append((float(r[0]), bytes(int(x) for x in r[2 : 2 + n])))
     if not rows:
         raise SystemExit(f"{path}: no data")
     return rows
@@ -210,6 +246,7 @@ def load_replay(path: Path) -> list[tuple[float, bytes]]:
 
 class ReplaySource:
     """Plays back a recording (looped). fast=True: virtual time, no waiting."""
+
     kind = "replay"
 
     def __init__(self, path: Path, fast: bool):
@@ -249,6 +286,7 @@ class ReplaySource:
 
     def close(self):
         pass
+
 
 # --------------------------------------------------------------------------- user interaction
 
@@ -315,10 +353,14 @@ class Display:
         if not self.tty:
             return
         raw = " ".join(f"{x:3d}" for x in last[:8]) if last else "-"
-        clock = "waiting for ENTER" if remaining is None else \
-            f"{label} {remaining:4.1f} s  {'█' * int(remaining + 0.999):<10}"
+        clock = (
+            "waiting for ENTER"
+            if remaining is None
+            else f"{label} {remaining:4.1f} s  {'█' * int(remaining + 0.999):<10}"
+        )
         sys.stdout.write(f"\r  {clock}  reports {n:5d}  bytes 0-7: {raw}\033[K")
         sys.stdout.flush()
+
 
 # --------------------------------------------------------------------------- recording
 
@@ -369,8 +411,16 @@ def record(source, steps, path: Path, display: Display, keyboard: Keyboard, coun
             display.step(i, len(steps), s)
             collect(i, s.phase, until=begin + s.duration, count=True)
             end = begin + s.duration
-            timing.append({"step": i, "phase": s.phase, "instruction": s.text,
-                           "start": round(begin, 4), "end": round(end, 4), "reports": counts[i]})
+            timing.append(
+                {
+                    "step": i,
+                    "phase": s.phase,
+                    "instruction": s.text,
+                    "start": round(begin, 4),
+                    "end": round(end, 4),
+                    "reports": counts[i],
+                }
+            )
         total = t()
 
     problems = []
@@ -385,9 +435,14 @@ def record(source, steps, path: Path, display: Display, keyboard: Keyboard, coun
         expected = 0.7 * s.duration * NOMINAL_HZ
         if counts[i] < expected:
             problems.append(f"step {i + 1} [{s.phase}]: only {counts[i]} reports (min. {expected:.0f})")
-    return {"steps": timing, "reports": st["n"], "duration_s": round(total, 2),
-            "rate_hz": round(rate, 1), "max_gap_s": round(st["gap"], 3),
-            "check": {"technical_ok": not problems, "problems": problems}}
+    return {
+        "steps": timing,
+        "reports": st["n"],
+        "duration_s": round(total, 2),
+        "rate_hz": round(rate, 1),
+        "max_gap_s": round(st["gap"], 3),
+        "check": {"technical_ok": not problems, "problems": problems},
+    }
 
 
 def write_meta(path: Path, meta: dict):
@@ -427,9 +482,14 @@ def run_protocol(name, source, folder: Path, output: Path | None, a, display, ke
     steps = steps_for(name, a.rounds)
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     path = output or folder / f"{name}-{stamp}.csv"
-    meta = {"protocol": name, "front": a.front, "source": source.name, "kind": source.kind,
-            "started": dt.datetime.now().isoformat(timespec="seconds"),
-            "remark": "board tilted by hand, no load"}
+    meta = {
+        "protocol": name,
+        "front": a.front,
+        "source": source.name,
+        "kind": source.kind,
+        "started": dt.datetime.now().isoformat(timespec="seconds"),
+        "remark": "board tilted by hand, no load",
+    }
     try:
         meta.update(record(source, steps, path, display, keyboard, a.countdown))
     except KeyboardInterrupt:
@@ -500,8 +560,10 @@ def main(argv=None):
         try:
             source = HidrawSource(dev)
         except PermissionError:
-            print(f"{dev} not readable - install the udev rule (see 70-mft-challenge-disc.rules) "
-                  "or run tools/sensor/grant-access.sh.")
+            print(
+                f"{dev} not readable - install the udev rule (see 70-mft-challenge-disc.rules) "
+                "or run tools/sensor/grant-access.sh."
+            )
             return 1
 
     interactive = sys.stdin.isatty() and sys.stdout.isatty() and not a.no_wait and not a.fast
@@ -513,8 +575,9 @@ def main(argv=None):
 
     try:
         if a.protocol != "all":
-            status = run_protocol(a.protocol, source, folder, Path(a.output) if a.output else None,
-                                  a, display, keyboard)
+            status = run_protocol(
+                a.protocol, source, folder, Path(a.output) if a.output else None, a, display, keyboard
+            )
             return {"valid": 0, "invalid": 1, "aborted": 130}[status]
 
         results = {}

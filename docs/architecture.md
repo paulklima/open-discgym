@@ -166,24 +166,24 @@ The reference behaviour of the original software is an exponential moving averag
 
 ## Engineering standards
 
-The repository should look and behave like a professional open-source tool from the first Rust commit. Planned setup (versions pinned, every check runnable locally and in CI):
+Every check runs locally with `scripts/check.sh` and in CI (`.github/workflows/ci.yml`).
 
 | Area | Rust | Python tools |
 |---|---|---|
-| Toolchain | `rust-toolchain.toml` pins the toolchain; MSRV declared in `Cargo.toml` (`rust-version`); `Cargo.lock` committed, builds use `--locked` | Python ≥ 3.11, standard library only (numpy/scipy only in analysis scripts and test oracles) |
-| Formatting | `cargo fmt --check` (`rustfmt.toml`) | `ruff format --check` |
-| Linting | `cargo clippy --all-targets --all-features -- -D warnings`, workspace `[lints]` (e.g. `unsafe_code = "forbid"` in the core crate) | `ruff check` |
-| Tests | unit tests, integration tests replaying `recordings/`, property tests for the numerics (`proptest`), golden values from the Python/scipy reference; coverage with `cargo llvm-cov` | `pytest` |
-| Dependencies | `cargo deny check`: licences (allow-list compatible with MIT/Apache-2.0), RustSec advisories, banned/duplicate crates, allowed sources | none at runtime |
-| SBOM | CycloneDX per release (`cargo cyclonedx`), published next to the binaries | – |
-| Third-party licences | `cargo about` generates `THIRD_PARTY_LICENSES` shipped inside every binary release | – |
-| Licensing metadata | SPDX headers (`SPDX-License-Identifier: MIT OR Apache-2.0`), REUSE-compliant (`reuse lint`) | same |
-| Releases | git-flow `release/x.y.z`; `CHANGELOG.md` (Keep a Changelog, SemVer); artefacts for Linux and Windows with `SHA256SUMS`; signing of checksums (e.g. minisign/cosign) **[to decide]** | – |
-| CI | lint, test, deny on Linux and Windows for every push and PR; release workflow builds artefacts + SBOM | same jobs |
-| Hygiene | `.editorconfig`, pre-commit hook running fmt/clippy/ruff/tests, Dependabot or Renovate for updates | same |
-| Community files | `CONTRIBUTING.md`, `SECURITY.md` (how to report vulnerabilities), `CODE_OF_CONDUCT.md`, issue/PR templates | – |
+| Toolchain | `rust-toolchain.toml` pins the toolchain (same version as the casket feature); MSRV = pinned version (`rust-version`); `Cargo.lock` committed, `--locked` everywhere | Python ≥ 3.11, standard library only (numpy/scipy only in analysis scripts and test oracles) |
+| Formatting | `cargo fmt --check` (`rustfmt.toml`) | `ruff format --check` (`ruff.toml`) |
+| Linting | `cargo clippy --all-targets --all-features -- -D warnings`; workspace `[lints]`: `unsafe_code = "forbid"`, `missing_docs`, clippy pedantic | `ruff check` |
+| Tests | unit tests, `proptest` for the numerics, integration tests replaying `recordings/` against golden values from the Python reference (`crates/discgym-core/tests/data/make_golden.py`); coverage with `cargo llvm-cov` in CI | `pytest` |
+| Dependencies | `cargo deny check` (`deny.toml`): permissive licence allow-list, RustSec advisories, yanked crates, wildcards, allowed sources | none at runtime |
+| SBOM | CycloneDX per release (`cargo cyclonedx`), attached to the release | – |
+| Third-party licences | `cargo about` (`about.toml`, `about.hbs`) → `THIRD_PARTY_LICENSES.txt` attached to every release | – |
+| Licensing metadata | `license = "MIT OR Apache-2.0"` in every crate; SPDX header in source files. Full REUSE compliance is not planned (it would duplicate the licence files). | same |
+| Releases | git-flow `release/x.y.z`, tag `vX.Y.Z` → `.github/workflows/release.yml`: Linux and Windows binaries (Windows with static CRT), SBOM, licences, `SHA256SUMS`, **draft** release. Signing of checksums **[to decide]** | – |
+| CI | Linux and Windows; actions pinned to commit SHAs; minimal permissions | ruff + pytest on 3.11 and 3.14 |
+| Hygiene | `.editorconfig`, `scripts/check.sh`, Dependabot (cargo, GitHub Actions) against `develop` | same |
+| Community files | `CONTRIBUTING.md`, `SECURITY.md` (private vulnerability reporting), `CHANGELOG.md`, issue and PR templates. `CODE_OF_CONDUCT.md` **[to decide: needs a contact]** | – |
 
-**In the dev sandbox:** `cargo-deny`, `cargo-cyclonedx`, `cargo-about`, `cargo-llvm-cov`, `reuse` and `ruff` come as casket project features (like `.casket/features/rust/`: official release binaries, checksum-verified, version pinned).
+**In the dev sandbox:** `cargo-deny`, `cargo-about`, `cargo-cyclonedx` and `ruff` are casket project features (`.casket/features/*`: official release binaries, checksum-verified, version pinned in `.casket/config.toml`). `cargo llvm-cov` runs only in CI (it needs the LLVM tools, which the Rust feature leaves out to stay small).
 
 ## Tools and access
 

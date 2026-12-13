@@ -1,0 +1,40 @@
+# cargo-about as a mount feature: one release binary under the feature prefix,
+# verified against the .sha256 published next to the asset.
+ARG CARGO_ABOUT_VERSION
+ARG FEATURE_PREFIX=/opt/casket/features/cargo-about
+
+FROM ubuntu:26.04 AS fetch
+
+ARG CARGO_ABOUT_VERSION
+ARG FEATURE_PREFIX
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl xz-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN set -eu; \
+    test -n "${CARGO_ABOUT_VERSION}"; \
+    asset="cargo-about-${CARGO_ABOUT_VERSION}-x86_64-unknown-linux-musl.tar.gz"; \
+    release="https://github.com/EmbarkStudios/cargo-about/releases/download/${CARGO_ABOUT_VERSION}"; \
+    mkdir /tmp/fetch && cd /tmp/fetch; \
+    curl -fsSL --proto '=https' --tlsv1.2 -o "${asset}" "${release}/${asset}"; \
+    curl -fsSL --proto '=https' --tlsv1.2 -o "${asset}.sha256" "${release}/${asset}.sha256"; \
+    echo "$(cut -d' ' -f1 "${asset}.sha256" | head -n1)  ${asset}" | sha256sum -c -; \
+    tar -xf "${asset}"; \
+    bin="$(find . -type f -name cargo-about | head -n1)"; \
+    test -n "${bin}"; \
+    mkdir -p "${FEATURE_PREFIX}/bin"; \
+    install -m 0755 "${bin}" "${FEATURE_PREFIX}/bin/cargo-about"; \
+    "${FEATURE_PREFIX}/bin/cargo-about" --version
+
+FROM scratch AS feature
+
+ARG CARGO_ABOUT_VERSION
+ARG FEATURE_PREFIX
+
+COPY --from=fetch ${FEATURE_PREFIX} ${FEATURE_PREFIX}
+
+LABEL at.casket.feature.name="cargo-about" \
+      at.casket.feature.version="${CARGO_ABOUT_VERSION}" \
+      at.casket.feature.prefix="${FEATURE_PREFIX}" \
+      at.casket.feature.kind="mount"

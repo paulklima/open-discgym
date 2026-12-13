@@ -1,0 +1,14 @@
+name: Feature request
+description: Suggest an idea
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check the scope in docs/roadmap.md first: live view, recording with analysis, games, joystick. Exercise programmes and other boards are out of scope for now.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like, and why?
+    validations:
+      required: true

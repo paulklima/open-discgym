@@ -1,0 +1,15 @@
+Third-party licences for open-discgym
+=====================================
+
+The open-discgym binaries contain the following third-party crates.
+{{#each licenses}}
+
+--------------------------------------------------------------------------------
+{{name}} ({{id}})
+Used by:
+{{#each used_by}}
+- {{crate.name}} {{crate.version}}
+{{/each}}
+
+{{{text}}}
+{{/each}}

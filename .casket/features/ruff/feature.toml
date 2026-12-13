@@ -1,0 +1,8 @@
+# ruff: Python linter and formatter for tools/ and tests/.
+# Prebuilt release binary, checked against the published .sha256.
+# Version: [features.pin.ruff] in .casket/config.toml.
+name = "ruff"
+
+[upstream]
+kind = "github-release"
+package = "astral-sh/ruff"

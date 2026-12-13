@@ -92,8 +92,8 @@
 # survive. A profile that locks this leaf freezes the merged list outright,
 # which is how a fixed set is expressed.
 # enable = ["claude", "browser"]
-# Rust toolchain (.casket/features/rust/), see docs/architecture.md
-enable = ["rust"]
+# Rust toolchain and dev tools (.casket/features/*), see docs/architecture.md
+enable = ["rust", "cargo-deny", "cargo-about", "cargo-cyclonedx", "ruff"]
 # Features this project's sandbox image recipe consumes.
 # recipe_requires = ["docker"]
 
@@ -133,6 +133,14 @@ enable = ["rust"]
 # version = "2.0.14"
 [features.pin.rust]
 version = "1.100.1"
+[features.pin.cargo-deny]
+version = "0.22.3"
+[features.pin.cargo-about]
+version = "0.9.3"
+[features.pin.cargo-cyclonedx]
+version = "0.5.10"
+[features.pin.ruff]
+version = "0.17.7"
 
 # See: casket docs mounts
 # Extra user mounts. Project-open; merged `by_key` on the guest path.

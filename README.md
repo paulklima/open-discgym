@@ -81,7 +81,9 @@ Tilt the board **by hand** while testing software. Never stand on it for softwar
 | `tools/mft_probe.py` | find the device, decode the HID descriptor, read reports (stdlib only, read-only) |
 | `tools/mft_guided.py` | guided, labelled recordings for protocol tests (stdlib only) |
 | `tools/sensor/` | `sensor info/read/stream`: JSON output for scripts and sandboxed agents ([README](tools/sensor/README.md)) |
-| `tests/` | tests without hardware (`python3 -m pytest tests/`) |
+| `crates/` | Rust workspace: `discgym-core` (protocol, tilt, replay) and the `discgym` application (in development) |
+| `tests/` | Python tests without hardware (`python3 -m pytest tests/`) |
+| `scripts/check.sh` | runs all checks (Rust and Python), the same as CI |
 | `recordings/` | raw recordings of the board, tilted by hand, used as test fixtures |
 | `docs/` | [protocol](docs/protocol.md), [architecture](docs/architecture.md), [roadmap](docs/roadmap.md), [applications](docs/applications.md), [research](docs/research.md) |
 | `70-mft-challenge-disc.rules` | udev rule for access without root |
@@ -96,7 +98,7 @@ The manufacturer recommends:
 
 ## Contributing
 
-Development follows git-flow: `main` holds releases, `develop` is the integration branch, and work happens in `feature/*` branches. Commit messages are in English. Code must be testable without hardware: replay recordings and add tests.
+See [`CONTRIBUTING.md`](CONTRIBUTING.md). In short: git-flow (`feature/*` → `develop`), English everywhere, code testable without hardware, `scripts/check.sh` must pass. Security issues: [`SECURITY.md`](SECURITY.md).
 
 ## License
 
