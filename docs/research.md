@@ -236,3 +236,25 @@ Ideas only, described generically. No vendor graphics, texts, game designs or sc
 **Out of scope** (seen at competitors): training programmes and plans, norm-based tests and weak-point reports, joint-specific rehab routines, camera trainers, diagnostic posturography, patient databases, AI insights, paid workout content, cloud accounts.
 
 **User complaints to avoid:** app cannot be closed after the board disconnects; no user profiles; no history (only screenshots); results not viewable without the board; games that misbehave (test against recordings); few repetitive games and motion sickness; games using only one axis; small screens; results screens that look interactive but are not; too sensitive at rest (accidental input); paywalled export.
+
+## 14. Fitness platforms: tracking recordings there (research round, 2026-12-13)
+
+**Question:** can a desktop app without a server or account put recordings into Garmin, Google, Apple, OnePlus and similar platforms?
+
+| Platform | Write API usable by an open desktop app? | Manual file import |
+|---|---|---|
+| Garmin Connect | no: activity API is export-only, write APIs need a business partnership ([overview](https://developer.garmin.com/gc-developer-program/overview/), verified) | **yes, FIT/TCX/GPX** in the web UI [unverified] |
+| Google Health API (Fitbit Web API shut down 2026-11) | technically yes (`exercise` data points), but public apps need verification and a security review ([workouts](https://developers.google.com/health/data-types/workouts), [checklist](https://developers.google.com/health/developer-checklist.md.txt), verified) | no |
+| Health Connect (Android) | on-device only ([data types](https://developer.android.com/health-and-fitness/health-connect/data-types), verified) | no |
+| Apple Health | on Apple devices only, no web API [unverified] | no |
+| OnePlus/Oppo OHealth, Samsung Health, Huawei, Zepp/Xiaomi | no public write API, or partner approval only [unverified] | no |
+| Polar, Suunto, Coros, Withings | read-only or partner programme only ([Polar AccessLink](https://www.polar.com/accesslink-api/), verified; others [unverified]) | partly |
+| Strava | `POST /uploads` with FIT ([uploads](https://developers.strava.com/docs/uploads/), verified), but needs a client secret and reportedly a paid developer subscription since 2026 [unverified] | **yes** |
+| [intervals.icu](https://forum.intervals.icu/t/api-access-to-intervals-icu/609) | **yes**, with a personal API key, no OAuth (verified) | yes |
+
+**Conclusion (YAGNI):**
+1. If wanted, the first step is a **local FIT export**: the user imports the file manually into Garmin Connect, Strava or intervals.icu. No network code, no tokens. Activity type e.g. FIT sport `training` / sub_sport `flexibility_training` or `generic` (values checked in Garmin's [FIT profile](https://github.com/garmin/fit-python-sdk/blob/main/garmin_fit_sdk/profile.py), verified). Summary values go into the description; platforms ignore custom fields [unverified].
+2. Rust candidates: [rustyfit](https://crates.io/crates/rustyfit) (BSD-3-Clause, encode and decode, actively released) for writing; [fitparser](https://crates.io/crates/fitparser) as a test oracle. Check with `cargo deny`.
+3. A direct upload (intervals.icu) only on real demand and only as an explicit user action. No platform where a shared client secret would have to ship in the binary.
+
+**Privacy:** recordings may count as health data (GDPR Art. 9) [unverified]. Everything stays local by default; any export or upload is an explicit user action, and the values are labelled as personal trend values.
