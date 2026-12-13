@@ -1,0 +1,5 @@
+# Same bytes on every OS: no CRLF conversion on Windows checkouts (CI runs tests there).
+* text=auto eol=lf
+# Recordings and golden values are test fixtures, compared byte for byte.
+recordings/** -text
+crates/discgym-core/tests/data/*.csv -text

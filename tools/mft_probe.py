@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """mft_probe - first look at the MFT Challenge Disc (USB 17b5:0010) on Linux.
 
 Python standard library only, nothing to install. Strictly read-only
@@ -11,6 +12,9 @@ Python standard library only, nothing to install. Strictly read-only
 
 Without the udev rule (see 70-mft-challenge-disc.rules) --descriptor and
 --read may need sudo or tools/sensor/grant-access.sh.
+
+Exit codes of --read (as tools/sensor): 2 board missing or unplugged, 3 no permission,
+4 no data.
 """
 
 from __future__ import annotations
@@ -35,6 +39,14 @@ def read_text(p: Path) -> str:
         return "?"
 
 
+def hex_int(text: str, default: int = 0) -> int:
+    """sysfs hex value; `default` when missing or unreadable ("?")."""
+    try:
+        return int(text, 16)
+    except ValueError:
+        return default
+
+
 # --------------------------------------------------------------------------- device
 
 
@@ -50,9 +62,12 @@ def hidraw_nodes():
         uevent = read_text(h / "device" / "uevent")
         for line in uevent.splitlines():
             if line.startswith("HID_ID="):
-                _bus, v, p = line.split("=", 1)[1].split(":")
-                if int(v, 16) == VID and int(p, 16) == PID:
-                    yield h
+                try:
+                    _bus, v, p = line.split("=", 1)[1].split(":")
+                    if int(v, 16) == VID and int(p, 16) == PID:
+                        yield h
+                except ValueError:
+                    continue
 
 
 CLASSES = {0x03: "HID", 0x02: "CDC (serial port)", 0x0A: "CDC data", 0xFF: "vendor specific"}
@@ -66,7 +81,7 @@ def overview():
         for f in ("manufacturer", "product", "serial", "version", "bcdDevice", "speed", "bMaxPower"):
             print(f"  {f:13} {read_text(d / f)}")
         for itf in sorted(d.glob(f"{d.name}:*")):
-            cls = int(read_text(itf / "bInterfaceClass") or "0", 16)
+            cls = hex_int(read_text(itf / "bInterfaceClass"))
             driver = (itf / "driver").resolve().name if (itf / "driver").exists() else "- (no driver bound)"
             print(
                 f"  Interface {itf.name}: class {cls:#04x} {CLASSES.get(cls, '')}, "
@@ -76,7 +91,7 @@ def overview():
             for ep in sorted(itf.glob("ep_*")):
                 print(
                     f"    {ep.name}: {read_text(ep / 'type')}, {read_text(ep / 'direction')}, "
-                    f"max {int(read_text(ep / 'wMaxPacketSize') or '0', 16)} bytes, "
+                    f"max {hex_int(read_text(ep / 'wMaxPacketSize'))} bytes, "
                     f"interval {read_text(ep / 'interval')}"
                 )
     if not found:
@@ -210,20 +225,29 @@ def descriptor():
 # --------------------------------------------------------------------------- reading
 
 
-def read_reports(seconds: float, csv_path: str | None):
+def read_reports(seconds: float, csv_path: str | None) -> int:
+    """Prints (and optionally saves) reports. Exit code: 0 ok, 2 no board/unplugged, 3 no permission."""
     nodes = list(hidraw_nodes())
     if not nodes:
-        print("No hidraw node found.")
-        return
+        print("No hidraw node found. Plugged in? `lsusb | grep 17b5`")
+        return 2
     dev = Path("/dev") / nodes[0].name
+    try:
+        fd = os.open(dev, os.O_RDONLY | os.O_NONBLOCK)
+    except PermissionError:
+        print(f"{dev} not readable - run tools/sensor/grant-access.sh or `discgym system install` (udev rule).")
+        return 3
+    except OSError as e:
+        print(f"{dev}: {e.strerror} - re-plug the board.")
+        return 2
     print(f"Reading {dev} for {seconds:g} s - slowly tilt the board front/back, then left/right.")
     print("Columns: time [s] · length · bytes (changed bytes in [brackets])")
-    fd = os.open(dev, os.O_RDONLY | os.O_NONBLOCK)
     writer, fh = None, None
+    lost = None
     if csv_path:
         fh = open(csv_path, "w", newline="")  # noqa: SIM115 - closed in the finally block
         writer = csv.writer(fh)
-    t0, last, n = time.monotonic(), None, 0
+    t0, last, n, t = time.monotonic(), None, 0, 0.0
     try:
         while (t := time.monotonic() - t0) < seconds:
             r, _, _ = select.select([fd], [], [], 0.5)
@@ -242,6 +266,8 @@ def read_reports(seconds: float, csv_path: str | None):
                 last = data
     except KeyboardInterrupt:
         pass
+    except OSError as e:  # e.g. unplugged while reading (ENODEV)
+        lost = e.strerror
     finally:
         os.close(fd)
         if fh:
@@ -250,20 +276,25 @@ def read_reports(seconds: float, csv_path: str | None):
         f"\n{n} Reports in {min(t, seconds):.1f} s ≈ {n / max(t, 1e-6):.0f} Hz"
         + (f" · CSV: {csv_path}" if csv_path else "")
     )
+    if lost:
+        print(f"Reading stopped: {lost} - was the board unplugged?")
+        return 2
     if n == 0:
         print(
-            "No data. The board probably waits for a start command from the software "
-            "- capture the USB traffic of the original software."
+            "No data. The board sends on its own without a start command (docs/protocol.md): "
+            "re-plug it and check the cable."
         )
+        return 4
+    return 0
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--descriptor", action="store_true", help="print the HID report descriptor")
     ap.add_argument("--read", type=float, metavar="SEC", help="read reports for SEC seconds")
     ap.add_argument("--csv", help="also save raw data as CSV (with --read)")
     ap.add_argument("--selftest", action="store_true", help=argparse.SUPPRESS)
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
     if a.selftest:  # example descriptor of a 2-axis joystick
         decode_descriptor(
             bytes.fromhex(
@@ -271,13 +302,14 @@ def main():
                 "15002501750195018102750795018103c0c0"
             )
         )
-        return
+        return 0
     if a.descriptor:
         descriptor()
     elif a.read:
-        read_reports(a.read, a.csv)
+        return read_reports(a.read, a.csv)
     else:
         overview()
+    return 0
 
 
 if __name__ == "__main__":

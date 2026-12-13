@@ -16,4 +16,4 @@ The board is always tilted **by hand** for these tests. Nobody stands on it.
 | 2026-12-13 | `develop`, before v0.1.0 (implementation before the security rework) | Linux (x86_64) | `discgym system install` and `uninstall`, from the window ("System" section, pkexec) and from the console (sudo) | host system (maintainer) | works; the reworked version is not covered and needs a new test |
 | 2026-12-13 | `develop`, before v0.1.0 | Linux (x86_64) | Release dry run: archives from `make fresh` (`dist/`) | host, no board needed (maintainer) | works |
 
-**Not tested yet:** Windows on the board (any feature); the archives built by the release workflow (`ubuntu-latest`, `x86_64-pc-windows-msvc`); reconnect after re-plugging the board; the reworked `discgym system install`.
+**Not tested yet:** Windows on the board (any feature); the archives built by the release workflow (Linux in the Debian 12 build container, `x86_64-pc-windows-msvc`); reconnect after re-plugging the board; the reworked `discgym system install`.

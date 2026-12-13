@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """sensor - read-only access to the MFT Challenge Disc (USB 17b5:0010).
 
 Runs on the host; can be exposed to a casket sandbox as a machine exec.
@@ -254,13 +255,22 @@ def cmd_stream(args):
         reader.close()
 
 
+class UsageParser(argparse.ArgumentParser):
+    """argparse exits with 2 on usage errors; 2 means "device missing" here, so use 64."""
+
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        self.exit(64, f"{self.prog}: error: {message}\n")
+
+
 def parser():
-    p = argparse.ArgumentParser(
+    p = UsageParser(
         prog="sensor",
         description="Read-only access to the MFT Challenge Disc (USB 17b5:0010). Tilt in degrees against "
         "gravity, no zero point applied: x>0 right side down, y>0 front (USB cable) down. "
         "Personal trend values only.",
-        epilog="Exit codes: 2 device missing/disconnected, 3 no permission, 4 timeout, 5 invalid report.",
+        epilog="Exit codes: 2 device missing/disconnected, 3 no permission, 4 timeout, 5 invalid report, "
+        "64 usage error.",
     )
     p.add_argument("--device", help="hidraw node instead of automatic detection (also SENSOR_DEVICE)")
     sub = p.add_subparsers(dest="cmd", required=True)

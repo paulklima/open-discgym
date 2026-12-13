@@ -62,7 +62,7 @@ Details, evidence and conversion to degrees: [`docs/protocol.md`](docs/protocol.
 ## Requirements
 
 - **x86_64** PC with Linux or Windows (Windows: experimental).
-- **Linux:** glibc ≥ 2.35 (e.g. Debian 12, Ubuntu 22.04 or newer); Wayland or X11. The release binary is built on GitHub's Ubuntu runner; the release workflow is to check this glibc floor (not yet in place, so treat it as **to verify**).
+- **Linux:** glibc ≥ 2.35 (e.g. Debian 12, Ubuntu 22.04 or newer); Wayland or X11. The release binary is built in a Debian 12 container, and the release workflow checks this glibc floor before the release is created.
 - **Graphics:** a GPU with a working **Vulkan** driver (Linux) or **DirectX 12 or Vulkan** (Windows). There is no OpenGL fallback, so virtual machines and old computers may fail to open the window. The text view `discgym live` works without a GPU.
 - The board: MFT Challenge Disc, USB version (`17b5:0010`).
 
@@ -110,7 +110,7 @@ cargo run --release -p discgym -- --replay recordings/live-hand-20261213.csv   #
 make                                           # list of build targets (checks, release, dist)
 ```
 
-**Only podman or docker installed?** `make` then runs every target in the build container (`container/Containerfile`: Rust, Windows cross linker, cargo-deny/about/cyclonedx, ruff, Python, all versions pinned). The first run builds the image; `make release` leaves the binary in `target/release/discgym`. `make all` builds and checks everything, `make fresh` starts from zero (`make distclean` removes build output, images and caches).
+**Only podman or docker installed?** `make` then runs every target in the build container (`container/Containerfile`: Rust, Windows cross linker, cargo-deny/about/cyclonedx, ruff, Python, all versions pinned). The first run builds the image; `make release` leaves the binary in `target/release/discgym`, `make dist` builds and verifies release archives in `dist/` (the release workflow builds its Linux binary in the same container). `make all` builds and checks everything, `make fresh` starts from zero (`make distclean` removes build output, images and caches).
 
 Tilt the board **by hand** while testing software. Never stand on it for software tests.
 

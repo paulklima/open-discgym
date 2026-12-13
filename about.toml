@@ -14,7 +14,8 @@ accepted = [
     "OFL-1.1",
     "Ubuntu-font-1.0",
 ]
-# Only what ships in the binaries.
+# Dev dependencies never ship. Build dependencies (build scripts, proc macros) are listed
+# too: they do not end up in the binaries, but listing them is harmless and complete.
 ignore-dev-dependencies = true
 ignore-build-dependencies = false
 # Our own (unpublished) workspace crates are covered by LICENSE-MIT / LICENSE-APACHE.

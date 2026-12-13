@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """mft_guided - guided recording with the MFT Challenge Disc (USB 17b5:0010).
 
 Shows step by step what to do and writes every raw report, labelled with its
@@ -541,6 +542,8 @@ def main(argv=None):
     ap.add_argument("--fast", action="store_true", help="with --replay: do not wait in real time")
     ap.add_argument("--no-wait", action="store_true", help="never wait for ENTER, ask nothing")
     a = ap.parse_args(argv)
+    if a.output and a.protocol == "all":
+        ap.error("--output works with a single protocol only; 'all' names its files itself (see --folder)")
     folder = Path(a.folder)
 
     if a.list or not a.protocol:
@@ -609,7 +612,12 @@ def main(argv=None):
         print("\nSummary:")
         for name in names:
             print(f"  {name:9} {results.get(name, 'not done')}")
-        return 0 if all(v != "aborted" for v in results.values()) else 130
+        if "aborted" in results.values():
+            return 130
+        return 1 if "invalid" in results.values() else 0
+    except KeyboardInterrupt:  # Ctrl+C at a prompt; during a recording run_protocol handles it
+        print("\nAborted.")
+        return 130
     finally:
         source.close()
 

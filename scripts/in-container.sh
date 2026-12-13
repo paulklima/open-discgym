@@ -1,12 +1,17 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # Runs a command in the build container (container/Containerfile), so the host needs only
 # podman or docker. Usage: scripts/in-container.sh <command> [args...]
 #   e.g. scripts/in-container.sh cargo build --release
 #
-# - The image is built on first use and rebuilt when the Containerfile or a pinned
+# - The image is built on first use and rebuilt when a file in container/ or a pinned
 #   version changes (tag = hash of both).
-# - The project is mounted at the same path as on the host, so target/ and dist/ land in
-#   the project folder and belong to the calling user.
+# - The project is mounted at /src, so target/ and dist/ land in the project folder and
+#   belong to the calling user, and no host path (user name) ends up in build output.
+# - .git is mounted read-only. The container isolates the toolchain; it is NOT a security
+#   boundary: build scripts and proc macros of all dependencies run inside with network
+#   access and can write the project folder. The read-only .git keeps them from planting
+#   git hooks or config that would run on the host.
 # - Cargo downloads are cached in ${XDG_CACHE_HOME:-~/.cache}/open-discgym/cargo.
 # - ENGINE=podman|docker picks the engine (default: podman if installed, else docker).
 set -eu
@@ -39,7 +44,10 @@ if [ "${1:-}" = "--clean" ]; then
   if [ -d "$cache" ]; then
     echo "in-container: removing the cargo cache $cache" >&2
     # Rootless containers can leave files the host user may only delete via the engine.
-    rm -rf "$cache" 2>/dev/null || { [ "$engine" = podman ] && podman unshare rm -rf "$cache"; }
+    if ! rm -rf "$cache" 2>/dev/null; then
+      [ "$engine" = podman ] || { echo "in-container: could not remove $cache" >&2; exit 1; }
+      podman unshare rm -rf "$cache"
+    fi
   fi
   exit 0
 fi
@@ -50,16 +58,16 @@ if [ -z "$engine" ]; then
   exit 1
 fi
 
-# Versions: Rust from rust-toolchain.toml, tools from the pins in .casket/config.toml.
-pin() { sed -n "/^\[features\.pin\.$1\]/{n;s/^version = \"\(.*\)\"/\1/p;}" .casket/config.toml; }
-rust="$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
-args="RUST_VERSION=$rust CARGO_DENY_VERSION=$(pin cargo-deny) CARGO_ABOUT_VERSION=$(pin cargo-about)"
-args="$args CARGO_CYCLONEDX_VERSION=$(pin cargo-cyclonedx) RUFF_VERSION=$(pin ruff)"
-for a in $args; do
-  case "$a" in *=) echo "in-container: version missing for ${a%=}" >&2; exit 1;; esac
+# Versions: scripts/versions.sh (single source), as build args RUST_VERSION=... etc.
+pairs="$(scripts/versions.sh rust cargo-deny cargo-about cargo-cyclonedx ruff)"
+args=""
+for pair in $pairs; do
+  name="$(echo "${pair%%=*}" | tr 'a-z-' 'A-Z_')_VERSION"
+  args="$args $name=${pair#*=}"
 done
 
-hash="$( { cat container/Containerfile; echo "$args"; } | sha256sum | cut -c1-12)"
+# The tag covers everything in the build context (Containerfile, fetch script, hashes).
+hash="$( { cat container/*; echo "$args"; } | sha256sum | cut -c1-12)"
 image="$repo:$hash"
 
 if ! "$engine" image inspect "$image" >/dev/null 2>&1; then
@@ -82,12 +90,21 @@ elif ! "$engine" info 2>/dev/null | grep -q rootless; then
 fi
 
 tty_opts=""
-[ -t 0 ] && [ -t 1 ] && tty_opts="-it"
+if [ -t 0 ] && [ -t 1 ]; then tty_opts="-it"; fi
 
+# Reproducible archive timestamps (scripts/package.sh): the last commit's time, read here
+# because the container's git may not see a worktree's main .git.
+epoch="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || true)}"
+
+# Image and command; .git (a folder, or a file in a git worktree) read-only in front.
+if [ -e "$root/.git" ]; then set -- -v "$root/.git:/src/.git:ro" "$image" "$@"; else set -- "$image" "$@"; fi
+
+# label=disable: SELinux would otherwise block the bind mounts; relabelling them with :z
+# would change the labels of the host files instead.
 # shellcheck disable=SC2086 # option lists
 exec "$engine" run --rm $tty_opts $user_opts \
   --security-opt label=disable \
-  -v "$root:$root" -w "$root" \
+  -v "$root:/src" -w /src \
   -v "$cache:/cargo" \
-  -e HOME=/tmp -e CARGO_TERM_COLOR="${CARGO_TERM_COLOR:-auto}" \
-  "$image" "$@"
+  -e HOME=/tmp -e CARGO_TERM_COLOR="${CARGO_TERM_COLOR:-auto}" -e SOURCE_DATE_EPOCH="$epoch" \
+  "$@"

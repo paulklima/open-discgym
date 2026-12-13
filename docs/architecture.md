@@ -246,7 +246,7 @@ Every check runs locally with `scripts/check.sh` and in CI (`.github/workflows/c
 
 **In the dev sandbox:** `cargo-deny`, `cargo-about`, `cargo-cyclonedx` and `ruff` are casket project features (`.casket/features/*`: official release binaries, checksum-verified, version pinned in `.casket/config.toml`). `cargo llvm-cov` runs only in CI (it needs the LLVM tools, which the Rust feature leaves out to stay small).
 
-**On a host without the tools:** `make` falls back to the build container `container/Containerfile` (Debian 12, same pinned versions, same checksum-verified downloads; run by `scripts/in-container.sh` with podman or docker). A binary built there needs glibc ≥ 2.35 (verified with `objdump -T`; Debian 12 itself ships 2.36). Release binaries are built on GitHub's `ubuntu-latest` runner instead; their glibc floor will be checked by the release workflow (changing in v0.1.0 review fixes).
+**On a host without the tools:** `make` falls back to the build container `container/Containerfile` (Debian 12, same pinned versions, same checksum-verified downloads; run by `scripts/in-container.sh` with podman or docker). Release binaries are built in the same container (`make dist` locally, the release workflow on GitHub), and `scripts/verify-dist.sh` checks that the Linux binary needs at most glibc 2.35 (the limit in `scripts/versions.sh`; Debian 12 itself ships 2.36).
 
 ## Tools and access
 

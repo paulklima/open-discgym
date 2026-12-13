@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """Tests for tools/sensor/sensor.py without a board: reports from recordings/ as fixtures."""
 
 import csv
@@ -114,9 +115,8 @@ def pipe_reader(data, timeout=0.2, keep_open=False):
         if not keep_open:
             os.close(w)
 
-    t = threading.Thread(target=write)
-    t.start()
-    t.join()
+    # The writer runs alongside the reader, so data larger than the pipe buffer cannot block.
+    threading.Thread(target=write, daemon=True).start()
     return reader, w
 
 
@@ -170,3 +170,12 @@ def test_cli_limits(capsys):
     assert sensor.main(["stream", "--duration", "301"]) == 64
     assert sensor.main(["stream", "--duration", "0"]) == 64
     assert "300" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("argv", [["bogus"], [], ["stream", "--duration", "x"], ["read", "--nope"]])
+def test_cli_usage_error_exit_code(argv, capsys):
+    # argparse would exit with 2, which means "device missing" for this tool.
+    with pytest.raises(SystemExit) as e:
+        sensor.main(argv)
+    assert e.value.code == 64
+    assert "error:" in capsys.readouterr().err
