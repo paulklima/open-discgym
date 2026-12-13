@@ -54,6 +54,28 @@ mod imp {
         plan: Plan,
         /// pkexec, looked up once when the dialog opened; `None`: not installed.
         pkexec: Option<Elevation>,
+        /// The system changed after the dialog opened; the plan shown is the new one.
+        changed: bool,
+    }
+
+    /// The plan of `action` for the system as it is now.
+    fn plan_now(action: Action) -> Plan {
+        let env = Env::system();
+        match action {
+            Action::Install => system::plan_install(&env, ITEMS),
+            Action::Uninstall => system::plan_uninstall(&env, ITEMS),
+        }
+    }
+
+    /// Run was clicked on `shown`; `fresh` is the plan computed again just now. Runs only
+    /// what was shown: if the system changed meanwhile, returns the new plan to show
+    /// instead.
+    fn confirm_run(shown: Plan, fresh: Plan) -> Result<Plan, Plan> {
+        if shown == fresh {
+            Ok(shown)
+        } else {
+            Err(fresh)
+        }
     }
 
     /// State of the System section.
@@ -90,15 +112,11 @@ mod imp {
         }
 
         fn open(&mut self, action: Action) {
-            let env = Env::system();
-            let plan = match action {
-                Action::Install => system::plan_install(&env, ITEMS),
-                Action::Uninstall => system::plan_uninstall(&env, ITEMS),
-            };
             self.confirm = Some(Confirm {
                 action,
-                plan,
+                plan: plan_now(action),
                 pkexec: Elevation::pkexec(),
+                changed: false,
             });
         }
 
@@ -203,6 +221,13 @@ mod imp {
                     close = ui.button("Close").clicked();
                     return;
                 }
+                if c.changed {
+                    ui.colored_label(
+                        egui::Color32::from_rgb(230, 180, 60),
+                        "The system changed since this dialog opened. Please check the new \
+                         script below.",
+                    );
+                }
                 for n in &c.plan.notes {
                     ui.label(n);
                 }
@@ -237,15 +262,28 @@ mod imp {
             });
         if run
             && let Some(Confirm {
+                action,
                 plan,
                 pkexec: Some(pkexec),
                 ..
             }) = panel.confirm.take()
         {
-            panel.result = None;
-            // If the window closes meanwhile, pkexec and the script finish on their own;
-            // the script replaces files atomically, so nothing is left half-written.
-            panel.running = Some(std::thread::spawn(move || plan.run(&pkexec, true)));
+            match confirm_run(plan, plan_now(action)) {
+                Ok(plan) => {
+                    panel.result = None;
+                    // If the window closes meanwhile, pkexec and the script finish on
+                    // their own; files are replaced atomically, nothing is half-written.
+                    panel.running = Some(std::thread::spawn(move || plan.run(&pkexec, true)));
+                }
+                Err(fresh) => {
+                    panel.confirm = Some(Confirm {
+                        action,
+                        plan: fresh,
+                        pkexec: Some(pkexec),
+                        changed: true,
+                    });
+                }
+            }
         } else if close {
             panel.confirm = None;
         }
@@ -263,6 +301,7 @@ mod imp {
                 action: Action::Install,
                 plan: Plan::default(),
                 pkexec: None,
+                changed: false,
             });
             assert!(p.handle_escape(), "Esc closes the dialog");
             assert!(p.confirm.is_none());
@@ -277,6 +316,16 @@ mod imp {
             drop(tx);
             p.running.take().unwrap().join().unwrap().unwrap();
             assert!(!p.handle_escape());
+        }
+
+        #[test]
+        fn run_only_what_was_shown() {
+            let mut shown = Plan::default();
+            shown.notes.push("a".into());
+            assert_eq!(confirm_run(shown.clone(), shown.clone()), Ok(shown.clone()));
+            let mut fresh = Plan::default();
+            fresh.notes.push("b".into());
+            assert_eq!(confirm_run(shown, fresh.clone()), Err(fresh));
         }
 
         #[test]

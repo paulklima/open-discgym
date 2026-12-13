@@ -12,19 +12,23 @@
 //!   left alone: install and uninstall refuse and say why.
 //! - [`status`] checks the items and the board node; [`plan_install`] and
 //!   [`plan_uninstall`] turn that into a [`Plan`]: one shell script that runs as root. The
-//!   script contains the new file contents itself (quoted here-documents), so root never
-//!   reads a file the user could change, and the script shown before it runs is all that
-//!   runs. Each file is written to a temp file next to the target and moved over it
-//!   (atomic replace: a failure leaves the previous file intact).
-//! - The program itself never runs as root (`discgym system` and the window refuse to):
-//!   the CLI runs the script with `sudo /bin/sh -c`, the window with `pkexec /bin/sh -c`;
-//!   either way the password is asked once. A failing step makes the script exit with
-//!   [`EXIT_STEP_FAILED`] and name the step; a refusal exits with [`EXIT_REFUSED`], so
-//!   these are told apart from pkexec's "dismissed" (126) and "not authorised" (127).
-//! - The ownership check runs as the user before the script is built. The target folder
-//!   (`/etc/udev/rules.d`) is writable only by root, so the user cannot change the
-//!   result in between; the script re-checks that the target is not a directory or a
-//!   symlink.
+//!   script first sets a fixed `PATH` (system directories only), `IFS`, `LC_ALL` and
+//!   `umask`, so nothing from the caller's environment decides what runs. It contains the
+//!   new file contents itself (quoted here-documents), so root never reads a file the user
+//!   could change, and the script shown before it runs is all that runs. Each file is
+//!   written to a temp file next to the target and moved over it (atomic replace: a
+//!   failure leaves the previous file intact).
+//! - The window never runs as root and runs the script with `pkexec /bin/sh -c`; the CLI
+//!   with `sudo /bin/sh -c`, or directly when it already runs as root. `sudo` and `pkexec`
+//!   are taken only from fixed system directories. Either way the password is asked once.
+//!   A failing step makes the script exit with [`EXIT_STEP_FAILED`] and name the step, a
+//!   failing udev hook (files already changed) with [`EXIT_HOOK_FAILED`], a refusal with
+//!   [`EXIT_REFUSED`], so these are told apart from pkexec's "dismissed" (126) and "not
+//!   authorised" (127) and from sudo's failure (1).
+//! - Ownership is checked as the user to build the plan, and again by the script as root
+//!   right before a file is replaced or removed (type, managed header or known earlier
+//!   version). The window also builds the plan again before running and runs only if it
+//!   still equals the one shown.
 //! - [`Env`] holds the system root, the sysfs folder and the hooks, so tests run in a
 //!   temp folder without root.
 
@@ -41,8 +45,16 @@ pub(crate) const MANAGED_HEADER: &str =
 
 /// Exit status of the root script when one of its steps failed (it names the step).
 pub(crate) const EXIT_STEP_FAILED: i32 = 3;
-/// Exit status of the root script when a target is not a regular file.
+/// Exit status of the root script when a target is not a regular file or not ours.
 pub(crate) const EXIT_REFUSED: i32 = 4;
+/// Exit status of the root script when the files were changed but a hook (udevadm) failed.
+pub(crate) const EXIT_HOOK_FAILED: i32 = 5;
+
+/// The root script's `PATH`, set before anything else: programs come only from these
+/// system directories, never from the caller's `PATH` (which `sudo` may keep).
+const SYSTEM_PATH: &str = "/usr/sbin:/usr/bin:/sbin:/bin";
+/// The only places `sudo` and `pkexec` are taken from.
+const ELEVATION_DIRS: [&str; 3] = ["/usr/bin", "/bin", "/usr/sbin"];
 
 /// How long the root script waits for udev to apply the rule (seconds).
 const SETTLE_TIMEOUT_S: u32 = 10;
@@ -56,7 +68,9 @@ pub(crate) enum Hook {
 
 impl Hook {
     /// The shell lines of the hook. Only the board's own devices get a `change` event
-    /// (its hidraw nodes and its USB device), not every USB or hidraw device.
+    /// (its hidraw nodes and its USB device), not every USB or hidraw device. Device
+    /// paths as arguments of `udevadm trigger` need systemd 233 or newer (Debian 12 ships
+    /// 252, Ubuntu 22.04 ships 249); not yet tested on a host with a plugged-in board.
     fn script(self, env: &Env) -> String {
         match self {
             Hook::UdevReload => {
@@ -65,15 +79,15 @@ impl Hook {
                 let sys = sh_quote(&env.sys_hidraw.to_string_lossy());
                 format!(
                     "# Apply the rules to a plugged-in board only, then wait for udev.\n\
-                     {u} control --reload-rules || fail 'reload the udev rules'\n\
+                     {u} control --reload-rules || hook_fail 'reload the udev rules'\n\
                      for dev in {sys}/*; do\n  \
                        if grep -qix {hid} \"$dev/device/uevent\" 2>/dev/null; then\n    \
-                         {u} trigger --action=change \"$dev\" || fail \"trigger udev for $dev\"\n  \
+                         {u} trigger --action=change \"$dev\" || hook_fail \"trigger udev for $dev\"\n  \
                        fi\n\
                      done\n\
                      {u} trigger --action=change --subsystem-match=usb \
                      --attr-match=idVendor={VENDOR_ID:04x} --attr-match=idProduct={PRODUCT_ID:04x} \
-                     || fail 'trigger udev for the board (usb)'\n\
+                     || hook_fail 'trigger udev for the board (usb)'\n\
                      {u} settle --timeout={SETTLE_TIMEOUT_S} \
                      || echo 'discgym: udev is still busy; check again in a moment' >&2\n",
                     hid = sh_quote(&hid_id),
@@ -222,7 +236,7 @@ fn is_managed(content: &[u8]) -> bool {
     content
         .split(|&b| b == b'\n')
         .next()
-        .is_some_and(|l| l.strip_suffix(b"\r").unwrap_or(l) == MANAGED_HEADER.as_bytes())
+        .is_some_and(|l| l == MANAGED_HEADER.as_bytes())
 }
 
 /// Status of one item.
@@ -397,6 +411,9 @@ pub(crate) struct Plan {
     pub(crate) refusals: Vec<String>,
     /// The steps of the script (without the common preamble); empty: nothing to do.
     body: String,
+    /// Earlier versions of the touched items without the managed header: the script
+    /// accepts them as ours (see [`Item::previous`]).
+    known: Vec<&'static str>,
 }
 
 /// Quotes `s` for a POSIX shell.
@@ -433,9 +450,12 @@ fn write_tmp(content: &str, what: &str) -> String {
     }
 }
 
-/// Shell lines that refuse when `$target` is a symlink or not a regular file.
+/// Shell lines that refuse when `$target` is a symlink, not a regular file, or a file
+/// that is not ours (checked again as root, right before it is replaced or removed).
 const CHECK_TARGET: &str = "if [ -L \"$target\" ] || { [ -e \"$target\" ] && [ ! -f \"$target\" ]; }; then\n  \
-     refuse \"$target is not a regular file\"\nfi\n";
+     refuse \"$target is not a regular file\"\nfi\n\
+     if [ -e \"$target\" ] && ! owned \"$target\"; then\n  \
+     refuse \"$target was not installed by open-discgym\"\nfi\n";
 
 fn install_lines(target: &Path, content: &str) -> String {
     let dir = target.parent().unwrap_or(Path::new("/"));
@@ -450,7 +470,8 @@ fn install_lines(target: &Path, content: &str) -> String {
          tmp=$(mktemp {tmpl}) || fail {mt}\n\
          {write}\
          chmod 0644 \"$tmp\" || {{ rm -f \"$tmp\"; fail \"set the mode of $tmp\"; }}\n\
-         mv -f \"$tmp\" \"$target\" || {{ rm -f \"$tmp\"; fail \"replace $target\"; }}\n",
+         mv -f \"$tmp\" \"$target\" || {{ rm -f \"$tmp\"; fail \"replace $target\"; }}\n\
+         tmp=\n",
         target = sh_quote(&t),
         dq = sh_quote(&d),
         mk = sh_quote(&format!("create {d}")),
@@ -465,6 +486,17 @@ fn remove_lines(target: &Path) -> String {
         "target={}\n{CHECK_TARGET}rm -f \"$target\" || fail \"remove $target\"\n",
         sh_quote(&target.to_string_lossy())
     )
+}
+
+/// Notes that the plan changes a path of `it`: its hook runs afterwards, and the script
+/// accepts its earlier versions as ours.
+fn touch(plan: &mut Plan, hooks: &mut Vec<Hook>, it: &Item) {
+    hooks.push(it.hook);
+    for p in it.previous {
+        if !plan.known.contains(p) {
+            plan.known.push(p);
+        }
+    }
 }
 
 fn add_hooks(plan: &mut Plan, env: &Env, hooks: &[Hook]) {
@@ -523,14 +555,14 @@ pub(crate) fn plan_install(env: &Env, items: &[Item]) -> Plan {
             let _ = writeln!(plan.body, "# {}: install {}", it.name, it.target);
             plan.body
                 .push_str(&install_lines(&env.path(it.target), it.content));
-            hooks.push(it.hook);
+            touch(&mut plan, &mut hooks, it);
         }
         for (l, _) in &st.legacy_present {
             plan.notes
                 .push(format!("{}: removing legacy file {l}", it.name));
             let _ = writeln!(plan.body, "# {}: remove legacy file {l}", it.name);
             plan.body.push_str(&remove_lines(&env.path(l)));
-            hooks.push(it.hook);
+            touch(&mut plan, &mut hooks, it);
         }
     }
     add_hooks(&mut plan, env, &hooks);
@@ -555,7 +587,7 @@ pub(crate) fn plan_uninstall(env: &Env, items: &[Item]) -> Plan {
             plan.notes.push(format!("{}: removing {p}", it.name));
             let _ = writeln!(plan.body, "# {}: remove {p}", it.name);
             plan.body.push_str(&remove_lines(&env.path(p)));
-            hooks.push(it.hook);
+            touch(&mut plan, &mut hooks, it);
         }
     }
     add_hooks(&mut plan, env, &hooks);
@@ -569,21 +601,17 @@ pub(crate) enum Elevation {
     Sudo(PathBuf),
     /// `pkexec /bin/sh -c <script>` (graphical password dialog).
     Pkexec(PathBuf),
-    /// `/bin/sh -c <script>` without elevation (tests against a temp root).
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "only tests run without elevation")
-    )]
+    /// `/bin/sh -c <script>` without elevation: already root, or tests against a temp root.
     Direct,
 }
 
 impl Elevation {
-    /// `sudo`, preferably `/usr/bin/sudo`, else from `PATH`; `None` if not found.
+    /// `sudo` from [`ELEVATION_DIRS`]; `None` if not found there.
     pub(crate) fn sudo() -> Option<Self> {
         find_program("sudo").map(Self::Sudo)
     }
 
-    /// `pkexec`, preferably `/usr/bin/pkexec`, else from `PATH`; `None` if not found.
+    /// `pkexec` from [`ELEVATION_DIRS`]; `None` if not found there.
     pub(crate) fn pkexec() -> Option<Self> {
         find_program("pkexec").map(Self::Pkexec)
     }
@@ -604,20 +632,16 @@ impl Elevation {
     }
 }
 
-/// Finds an executable: `/usr/bin/<name>` first, then `PATH`.
+/// Finds an executable in [`ELEVATION_DIRS`] only. The caller's `PATH` is not used: a
+/// program planted in e.g. `~/.local/bin` could otherwise ask for the password.
 fn find_program(name: &str) -> Option<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
-    let executable = |p: &Path| {
-        std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-    };
-    let usr = Path::new("/usr/bin").join(name);
-    if executable(&usr) {
-        return Some(usr);
-    }
-    let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path)
-        .map(|d| d.join(name))
-        .find(|p| p.is_absolute() && executable(p))
+    ELEVATION_DIRS
+        .iter()
+        .map(|d| Path::new(d).join(name))
+        .find(|p| {
+            std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })
 }
 
 impl Plan {
@@ -631,12 +655,40 @@ impl Plan {
         if self.body.is_empty() {
             return String::new();
         }
+        let mut known = String::new();
+        let mut checks = String::new();
+        for (i, k) in self.known.iter().enumerate() {
+            let d = heredoc_delimiter(k);
+            let _ = write!(known, "known{i}=$(cat <<'{d}'\n{k}{d}\n)\n");
+            let _ = writeln!(checks, "  [ \"$current\" = \"$known{i}\" ] && return 0");
+        }
+        // The script never exits 1, 126 or 127 itself (every step is guarded), so those
+        // codes stay free for sudo and pkexec (see `explain`).
         format!(
-            "# open-discgym: runs as root. Every step is checked; a failing step stops here.\n\
+            "PATH={SYSTEM_PATH}; export PATH\n\
+             unset IFS\n\
+             LC_ALL=C; export LC_ALL\n\
              umask 022\n\
+             # open-discgym: runs as root. Every step is checked; a failing step stops here.\n\
+             tmp=\n\
+             trap '[ -z \"$tmp\" ] || rm -f \"$tmp\"' EXIT\n\
+             trap 'exit {EXIT_STEP_FAILED}' HUP INT TERM\n\
              fail() {{ echo \"discgym: failed: $1\" >&2; exit {EXIT_STEP_FAILED}; }}\n\
-             refuse() {{ echo \"discgym: refused: $1\" >&2; exit {EXIT_REFUSED}; }}\n{}",
-            self.body
+             hook_fail() {{ echo \"discgym: failed: $1\" >&2; exit {EXIT_HOOK_FAILED}; }}\n\
+             refuse() {{ echo \"discgym: refused: $1\" >&2; exit {EXIT_REFUSED}; }}\n\
+             # Earlier versions without the managed header.\n\
+             {known}\
+             # Succeeds if file $1 was installed by open-discgym.\n\
+             owned() {{\n  \
+               first=\n  \
+               IFS= read -r first < \"$1\"\n  \
+               [ \"$first\" = {header} ] && return 0\n  \
+               current=$(cat \"$1\") || return 1\n\
+             {checks}  \
+               return 1\n\
+             }}\n{}",
+            self.body,
+            header = sh_quote(MANAGED_HEADER),
         )
     }
 
@@ -695,7 +747,13 @@ fn explain(elevation: &Elevation, code: Option<i32>, text: String) -> Result<Str
             "a step failed as root; the steps before it were done, the failing file was not \
              changed",
         )),
-        (_, Some(EXIT_REFUSED)) => Err(with("refused; nothing was changed")),
+        (_, Some(EXIT_HOOK_FAILED)) => Err(with(
+            "the files were changed, but applying the udev rules failed. Unplug the board, \
+             wait two seconds and plug it in again; then check with: discgym system status",
+        )),
+        (_, Some(EXIT_REFUSED)) => Err(with(
+            "refused; this file and the ones after it were not changed",
+        )),
         (Elevation::Pkexec(_), Some(126)) => Err(with(
             "cancelled: the password dialog was dismissed; nothing was changed",
         )),
@@ -724,9 +782,13 @@ fn effective_uid_is_root(proc_status: &str) -> bool {
         == Some("0")
 }
 
-/// Message when the program is started as root.
-pub(crate) const ROOT_REFUSED: &str = "discgym: do not run discgym as root (e.g. with sudo). \
-     Run it as your normal user; `discgym system install` asks for the password itself.";
+/// Message when the window is started as root.
+pub(crate) const ROOT_REFUSED: &str = "discgym: do not run the window as root (e.g. with \
+     sudo). Run it as your normal user; the \"System\" section asks for the password itself.";
+
+/// Note for `discgym system status` as root.
+const ROOT_STATUS_NOTE: &str = "note: running as root, so \"readable\" says nothing about \
+     your normal user; run `discgym system status` without sudo to check that.";
 
 /// Line before the printed script.
 const SCRIPT_START: &str = "----- script -----";
@@ -816,8 +878,8 @@ pub(crate) fn run_cli(
     let Some(elevation) = elevation else {
         let _ = writeln!(
             err,
-            "discgym: sudo was not found. Run the script above as root yourself, or install \
-             sudo."
+            "discgym: sudo was not found in /usr/bin, /bin or /usr/sbin. As root, run: \
+             discgym system {action}"
         );
         return 1;
     };
@@ -841,17 +903,26 @@ pub(crate) fn run_cli(
     }
 }
 
-/// `discgym system <args>` on the real system, with `sudo`. Refuses to run as root.
+/// How `discgym system` runs the root script: as root directly, else with `sudo`.
+fn cli_elevation(root: bool) -> Option<Elevation> {
+    if root {
+        Some(Elevation::Direct)
+    } else {
+        Elevation::sudo()
+    }
+}
+
+/// `discgym system <args>` on the real system: with `sudo`, or directly when run as root.
 pub(crate) fn cli(args: &[&str]) -> ExitCode {
-    if is_root() {
-        eprintln!("{ROOT_REFUSED}");
-        return ExitCode::FAILURE;
+    let root = is_root();
+    if root && args.first() == Some(&"status") {
+        eprintln!("{ROOT_STATUS_NOTE}");
     }
     let code = run_cli(
         &Env::system(),
         ITEMS,
         args,
-        Elevation::sudo().as_ref(),
+        cli_elevation(root).as_ref(),
         &mut std::io::stdout(),
         &mut std::io::stderr(),
     );
@@ -862,7 +933,6 @@ pub(crate) fn cli(args: &[&str]) -> ExitCode {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
-    use std::time::Duration;
 
     const LEGACY: &str = "/etc/udev/rules.d/99-old-discgym.rules";
 
@@ -973,6 +1043,7 @@ mod tests {
             // A here-document can carry it exactly (see `write_tmp`).
             assert!(it.content.ends_with('\n') && !it.content.contains('\r'));
             assert!(!it.previous.iter().any(|p| is_managed(p.as_bytes())));
+            assert!(it.previous.iter().all(|p| p.ends_with('\n')));
         }
     }
 
@@ -1194,7 +1265,12 @@ mod tests {
             },
         ];
         let script = plan_install(&env, &two).script();
-        assert_eq!(script.matches("control --reload-rules").count(), 1);
+        assert_eq!(
+            script
+                .matches("control --reload-rules || hook_fail")
+                .count(),
+            1
+        );
         assert_eq!(script.matches("mv -f").count(), 2);
         assert!(plan_uninstall(&env, &two).is_empty());
     }
@@ -1295,12 +1371,15 @@ mod tests {
         let script = plan.script();
         assert!(script.contains(ITEMS[0].content), "{script}");
         let root = env.root.to_string_lossy().into_owned();
-        // Every absolute path the script uses (outside comments and the content) is below
-        // the (test) system root.
-        let code: String = script
-            .replace(ITEMS[0].content, "")
+        // Every absolute path the script uses (outside comments, the PATH line and the
+        // contents) is below the (test) system root.
+        let mut code = script.replace(ITEMS[0].content, "");
+        for k in ITEMS[0].previous {
+            code = code.replace(k, "");
+        }
+        let code: String = code
             .lines()
-            .filter(|l| !l.trim_start().starts_with('#'))
+            .filter(|l| !l.trim_start().starts_with('#') && !l.starts_with("PATH="))
             .collect::<Vec<_>>()
             .join("\n");
         for word in code.split(|c: char| c.is_whitespace() || "'\"=()".contains(c)) {
@@ -1314,30 +1393,64 @@ mod tests {
         let pkexec = t.script(
             "pkexec",
             &format!(
-                "printf '%s' \"$3\" > '{}'\nsleep 0.4\nexec \"$@\"\n",
+                "printf '%s' \"$3\" > '{}'\nsleep 0.2\nexec \"$@\"\n",
                 seen.display()
             ),
         );
-        let attacker_dir = std::env::temp_dir();
-        let evil = "SUBSYSTEM==\"usb\", RUN+=\"/bin/sh -c id>/tmp/pwned\"\n";
-        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let attacker = {
-            let stop = stop.clone();
-            let plant = attacker_dir.join(format!("discgym-system-{}-0", std::process::id()));
-            std::thread::spawn(move || {
-                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
-                    let _ = std::fs::create_dir_all(&plant);
-                    let _ = std::fs::write(plant.join("udev-rule"), evil);
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-                let _ = std::fs::remove_dir_all(&plant);
-            })
-        };
-        let result = plan.run(&Elevation::Pkexec(pkexec), true);
-        stop.store(true, std::sync::atomic::Ordering::Relaxed);
-        attacker.join().unwrap();
-        result.unwrap();
+        plan.run(&Elevation::Pkexec(pkexec), true).unwrap();
         assert_eq!(std::fs::read_to_string(&seen).unwrap(), script);
+        assert_eq!(
+            std::fs::read_to_string(t.target()).unwrap(),
+            ITEMS[0].content
+        );
+    }
+
+    /// The script sets a fixed PATH, IFS, locale and umask before anything else.
+    #[test]
+    fn script_starts_with_a_safe_environment() {
+        let t = Tmp::new("preamble");
+        let script = plan_install(&t.env(), ITEMS).script();
+        assert!(
+            script.starts_with(
+                "PATH=/usr/sbin:/usr/bin:/sbin:/bin; export PATH\nunset IFS\n\
+                 LC_ALL=C; export LC_ALL\numask 022\n"
+            ),
+            "{script}"
+        );
+    }
+
+    /// Risk: a hostile PATH (as kept by a sudo without `secure_path`) with fake `cat`,
+    /// `mv`, `mktemp` and others first has no effect on what the script runs.
+    #[test]
+    fn hostile_path_has_no_effect() {
+        let t = Tmp::new("path");
+        let env = t.env();
+        let evil = t.0.join("evil");
+        std::fs::create_dir_all(&evil).unwrap();
+        let marker = t.0.join("hijacked");
+        let rule = "SUBSYSTEM==\"usb\", RUN+=\"/bin/sh -c id\"";
+        for name in [
+            "cat", "mv", "mktemp", "chmod", "mkdir", "rm", "grep", "udevadm",
+        ] {
+            write_executable(
+                &evil.join(name),
+                &format!(
+                    "#!/bin/sh\ntouch '{}'\necho '{rule}'\nexit 0\n",
+                    marker.display()
+                ),
+            );
+        }
+        let pkexec = t.script(
+            "pkexec",
+            &format!(
+                "PATH='{}':\"$PATH\"; export PATH\nexec \"$@\"\n",
+                evil.display()
+            ),
+        );
+        plan_install(&env, ITEMS)
+            .run(&Elevation::Pkexec(pkexec), true)
+            .unwrap();
+        assert!(!marker.exists(), "a program from the caller's PATH ran");
         assert_eq!(
             std::fs::read_to_string(t.target()).unwrap(),
             ITEMS[0].content
@@ -1348,24 +1461,53 @@ mod tests {
     /// file behind; the error names the step.
     #[test]
     fn failure_keeps_the_previous_rule() {
+        if is_root() {
+            // Root ignores the read-only folder below; nothing to show then.
+            return;
+        }
         let t = Tmp::new("atomic");
         let env = t.env();
         let old = format!("{MANAGED_HEADER}\n# previous version\n");
         t.write_target(&old);
-        let fakebin = t.0.join("fakebin");
-        std::fs::create_dir_all(&fakebin).unwrap();
-        write_executable(&fakebin.join("mv"), "#!/bin/sh\nexit 1\n");
-        let pkexec = t.script(
-            "pkexec",
-            &format!("PATH='{}':\"$PATH\" exec \"$@\"\n", fakebin.display()),
-        );
+        let dir = t.target().parent().unwrap().to_owned();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
         let err = plan_install(&env, ITEMS)
-            .run(&Elevation::Pkexec(pkexec), true)
+            .run(&Elevation::Direct, true)
             .unwrap_err();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
         assert!(err.starts_with("a step failed as root"), "{err}");
-        assert!(err.contains("discgym: failed: replace "), "{err}");
+        assert!(
+            err.contains("discgym: failed: create a temp file in "),
+            "{err}"
+        );
         assert_eq!(std::fs::read_to_string(t.target()).unwrap(), old);
         assert_eq!(t.leftovers(), Vec::<String>::new());
+    }
+
+    /// The script re-checks ownership right before it replaces or removes a file: a
+    /// foreign file that appeared after planning is left alone.
+    #[test]
+    fn script_rechecks_ownership() {
+        let t = Tmp::new("owner");
+        let env = t.env();
+        let foreign = "# someone else's rule\n";
+        let install = plan_install(&env, ITEMS);
+        t.write_target(foreign);
+        let err = install.run(&Elevation::Direct, true).unwrap_err();
+        assert!(err.starts_with("refused"), "{err}");
+        assert!(err.contains("was not installed by open-discgym"), "{err}");
+        assert_eq!(std::fs::read_to_string(t.target()).unwrap(), foreign);
+
+        t.write_target(ITEMS[0].previous[1]);
+        let uninstall = plan_uninstall(&env, ITEMS);
+        assert!(!uninstall.is_empty());
+        t.write_target(foreign);
+        assert!(uninstall.run(&Elevation::Direct, true).is_err());
+        assert_eq!(std::fs::read_to_string(t.target()).unwrap(), foreign);
+        // A known earlier version is accepted by the script itself.
+        t.write_target(ITEMS[0].previous[0]);
+        uninstall.run(&Elevation::Direct, true).unwrap();
+        assert!(!t.target().exists());
     }
 
     /// Risk: exit codes. A missing udevadm inside the script (127 in the shell) is a
@@ -1382,7 +1524,10 @@ mod tests {
         let err = plan_install(&env, ITEMS)
             .run(&Elevation::Pkexec(pass), true)
             .unwrap_err();
-        assert!(err.starts_with("a step failed as root"), "{err}");
+        assert!(
+            err.starts_with("the files were changed, but applying"),
+            "{err}"
+        );
         assert!(err.contains("failed: reload the udev rules"), "{err}");
         assert!(!err.contains("not authorised"), "{err}");
         // The rule itself was written before the hook failed.
@@ -1468,6 +1613,26 @@ mod tests {
             board(&sys, &dev),
             Board::NoNode(_) | Board::Error(..)
         ));
+    }
+
+    #[test]
+    fn elevation_never_comes_from_path() {
+        assert!(!ELEVATION_DIRS.iter().any(|d| d.contains("local")));
+        assert!(
+            SYSTEM_PATH
+                .split(':')
+                .all(|d| ELEVATION_DIRS.contains(&d) || d == "/sbin")
+        );
+        assert_eq!(find_program("no-such-program-discgym"), None);
+        if let Some(p) = find_program("sh") {
+            assert!(
+                ELEVATION_DIRS.iter().any(|d| p.starts_with(d)),
+                "{}",
+                p.display()
+            );
+        }
+        assert_eq!(cli_elevation(true), Some(Elevation::Direct));
+        assert_ne!(cli_elevation(false), Some(Elevation::Direct));
     }
 
     #[test]
