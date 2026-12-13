@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! `discgym`: application for the USB MFT Challenge Disc.
 //!
-//! The GUI (live view, recording, games, joystick) is not built yet. For now:
+//! - `discgym` (or `discgym live --window`): live view window for the board over USB.
+//! - `discgym --replay <csv>` (or `discgym live --window --replay <csv>`): the live view
+//!   window for a recording, played in a loop.
 //! - `discgym replay <csv>`: zero point, tilt range and shocks of a recording.
 //! - `discgym live`: live text view of the board over USB (reconnects after re-plugging).
 //! - `discgym live --replay <csv>`: the same for a recording, at real-time pace.
 //! - `discgym live --stdin`: the same for reports piped in from
 //!   `sensor stream --raw` (`tools/sensor/`), e.g. from a sandbox without USB access.
+
+mod live_state;
+mod view;
+mod window;
 
 use std::process::ExitCode;
 
@@ -17,8 +23,11 @@ use std::time::{Duration, Instant};
 use discgym_core::source::{self, SourceEvent, SourceHandle};
 use discgym_core::{Frame, Pipeline, PipelineParams, Status, replay};
 
-const USAGE: &str = "usage: discgym replay <recording.csv>
-       discgym live                  (the board over USB; Ctrl+C ends)
+const USAGE: &str = "usage: discgym                        (live view window, the board over USB)
+       discgym --replay <recording.csv>  (live view window, recording in a loop)
+       discgym live --window [--replay <recording.csv>]   (the same, explicit)
+       discgym replay <recording.csv>
+       discgym live                  (text view, the board over USB; Ctrl+C ends)
        discgym live --replay <recording.csv>
        sensor stream --raw --duration 60 | discgym live --stdin
        discgym --version";
@@ -173,6 +182,18 @@ fn main() -> ExitCode {
     {
         ["--version"] => {
             println!("discgym {}", env!("CARGO_PKG_VERSION"));
+            ExitCode::SUCCESS
+        }
+        [] | ["live", "--window"] => window::run(source::spawn_hid()),
+        ["--replay", path] | ["live", "--window", "--replay", path] => match read_recording(path) {
+            Ok(samples) => window::run(source::spawn_replay(path, samples, true)),
+            Err(e) => {
+                eprintln!("discgym: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        ["--help" | "-h" | "help"] => {
+            println!("{USAGE}");
             ExitCode::SUCCESS
         }
         ["live"] => live(&source::spawn_hid()),

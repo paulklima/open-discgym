@@ -15,6 +15,28 @@ discgym-core = { path = "crates/discgym-core" }
 proptest = "1"
 # Windows only (native backend, no C code); Linux reads hidraw read-only with std.
 hidapi = { version = "2.6", default-features = false }
+# Live view window (M2). Only what a window with egui needs: no audio, no 3D, no gamepad,
+# no Bevy UI/text. x11 + wayland for Linux; Windows uses winit's native backend.
+bevy = { version = "0.20.1", default-features = false, features = [
+    "std",
+    "multi_threaded",
+    "bevy_winit",
+    "bevy_window",
+    "bevy_render",
+    "bevy_core_pipeline",
+    "bevy_log",
+    "keyboard",
+    "mouse",
+    "x11",
+    "wayland",
+] }
+# egui for Bevy, without clipboard, URL opening, picking and Bevy UI; keeps egui's
+# bundled fonts (default_fonts) so text renders without system fonts.
+# Only to switch on `wayland-dlopen` for Bevy's winit (feature unification): libwayland is
+# then loaded at run time, so building needs no libwayland-dev and the binary also starts
+# on systems without libwayland-client (X11 only).
+winit = { version = "0.30", default-features = false, features = ["wayland-dlopen"] }
+bevy_egui = { version = "0.43.2", default-features = false, features = ["render", "default_fonts"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
