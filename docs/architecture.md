@@ -122,7 +122,7 @@ One JSON line per report, via UDP to `127.0.0.1`.
 | `smooth` | `deg` smoothed (One-Euro); holds its last value during a shock |
 | `zero` | zero point [x₀, y₀]: absolute tilt in degrees at rest, `null` until found |
 | `status` | `ok` · `no_data` · `not_level` · `not_calibrated` |
-| `shock` | shock: tilt beyond 14° on an axis, impossible for a board lying on the floor (pushes, taps, stepping off, lifting) |
+| `shock` | shock: tilt beyond 15° on an axis, impossible for a board lying on the floor (pushes, taps, stepping off, lifting) |
 
 - `deg` and `smooth` are **[x, y]** with **x = right positive** and **y = front positive**. Computed as absolute tilt (asin of the raw values) minus the zero point, see [`protocol.md`](protocol.md).
 
@@ -173,7 +173,7 @@ The reference behaviour of the original software is an exponential moving averag
 ## Zero point and shocks (implemented in `discgym-core`)
 
 - **Zero point:** 20 consecutive reports with a spread ≤ 0.3° per axis **and** a mean within ±5° of level. A still but tilted board (held at a stop, upright) gives the status `not_level` instead of a wrong zero point, which fixes the weakness of the vendor reference (`protocol.md`). Tested on the recordings: found within the first rest phase in `axes`, `stops`, `circle`, `drift` and `shock`; never while the board is held at a stop.
-- **Shock:** tilt beyond 14° on an axis. The mechanical stops are at about ±11–12.5°, so this cannot be a real tilt of a board lying on the floor. Measured on the recordings: hitting a stop by hand gives jumps of up to 5.6° per report and taps 3–7°, so the size of a jump cannot separate the two. Taps below 14° are therefore not flagged (**hypothesis:** harmless for live use because they last only 1–3 reports).
+- **Shock:** tilt beyond 15° on an axis. The mechanical stops are at about ±11–12.5°; hitting a stop by hand reads up to 13.2° for one report (live test 2026-12-13, `recordings/live-hand-20261213.csv`), so this cannot be a real tilt of a board lying on the floor. Measured on the recordings: hitting a stop by hand gives jumps of up to 5.6° per report and taps 3–7°, so the size of a jump cannot separate the two. Taps below 15° (live test: up to 4.8°) are therefore not flagged (**hypothesis:** harmless for live use because they last only 1–3 reports).
 - **No data:** no report for more than 0.5 s.
 
 ## Spike

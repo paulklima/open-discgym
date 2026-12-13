@@ -118,3 +118,33 @@ fn relative_tilt_is_absolute_minus_zero() {
     );
     assert!((f.deg.x_deg - (t.x_deg - z.x_deg)).abs() < 1e-12);
 }
+
+#[test]
+fn live_session_via_sensor_tool() {
+    // Recorded live from the board with `sensor stream --raw` (tools/sensor/), tilted by hand:
+    // front, back, left, right to the stops, taps at 26-27 s, a strong push at 29-32 s,
+    // rest, and a last movement from 58 s.
+    let frames = run("live-hand-20261213.csv");
+    let at = |a: f64, b: f64| {
+        frames
+            .iter()
+            .filter(move |(_, f)| (a..b).contains(&f.time_s))
+    };
+    let max = |a, b, g: fn(&Frame) -> f64| {
+        at(a, b)
+            .map(|(_, f)| g(f))
+            .fold(f64::NEG_INFINITY, f64::max)
+    };
+    let min =
+        |a, b, g: fn(&Frame) -> f64| at(a, b).map(|(_, f)| g(f)).fold(f64::INFINITY, f64::min);
+    assert!(max(1.0, 5.0, |f| f.deg.y_deg) > 10.5, "front");
+    assert!(min(10.0, 13.0, |f| f.deg.y_deg) < -10.5, "back");
+    assert!(min(17.0, 20.0, |f| f.deg.x_deg) < -10.5, "left");
+    assert!(max(21.0, 24.0, |f| f.deg.x_deg) > 10.5, "right");
+    assert!(
+        at(0.0, 28.5).all(|(_, f)| !f.shock),
+        "no shock while tilting or tapping"
+    );
+    assert!(at(28.5, 33.0).any(|(_, f)| f.shock), "the push is a shock");
+    assert!(at(33.0, 57.0).all(|(_, f)| !f.shock));
+}

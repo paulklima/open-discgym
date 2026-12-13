@@ -8,10 +8,10 @@ use crate::zero::{ZeroParams, ZeroSearch, ZeroState};
 use crate::{RawReport, ReportError, Tilt};
 
 /// Tilt beyond this (degrees, either axis) is impossible for a board lying on the floor
-/// (mechanical stops about ±11–12.5°), so it comes from acceleration: a push, a tap,
+/// (mechanical stops about ±11–12.5°; hitting a stop by hand briefly reads up to 13.2°), so it comes from acceleration: a push, a tap,
 /// stepping off, or the board being lifted. Hypothesis: taps below this (up to ~3°) are
 /// short enough to be harmless and are not flagged.
-pub const SHOCK_TILT_DEG: f64 = 14.0;
+pub const SHOCK_TILT_DEG: f64 = 15.0;
 
 /// Without a report for this long, the status becomes [`Status::NoData`] (the board sends at 30 Hz).
 pub const NO_DATA_AFTER_S: f64 = 0.5;
