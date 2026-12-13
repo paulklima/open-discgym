@@ -67,7 +67,7 @@ Details, evidence and conversion to degrees: [`docs/protocol.md`](docs/protocol.
 3. Extract it and change into the folder: `tar -xzf discgym-v0.1.0-x86_64-unknown-linux-gnu.tar.gz && cd discgym-v0.1.0-x86_64-unknown-linux-gnu` (Linux), or "Extract all" (Windows, then run `discgym.exe` from that folder).
 4. **Linux, once:** let your user read the board without root:
    ```bash
-   ./discgym system install     # installs a udev rule, asks for your sudo password; no re-plug needed
+   ./discgym system install     # installs a udev rule, asks for your sudo password; usually no re-plug needed
    ./discgym system status      # check: "up to date" and "readable by <you>"
    ```
    It prints every command before running it (`--dry-run` only prints). `./discgym system uninstall` removes the rule again. The live view window can do the same in its "System" section (password dialog via `pkexec`).
