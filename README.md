@@ -94,7 +94,7 @@ cargo run --release -p discgym -- --replay recordings/live-hand-20261213.csv   #
 make                                           # list of build targets (checks, release, dist)
 ```
 
-**Only podman or docker installed?** `make` then runs every target in the build container (`container/Containerfile`: Rust, Windows cross linker, cargo-deny/about/cyclonedx, ruff, Python, all versions pinned). The first run builds the image; `make release` leaves the binary in `target/release/discgym`.
+**Only podman or docker installed?** `make` then runs every target in the build container (`container/Containerfile`: Rust, Windows cross linker, cargo-deny/about/cyclonedx, ruff, Python, all versions pinned). The first run builds the image; `make release` leaves the binary in `target/release/discgym`. `make all` builds and checks everything, `make fresh` starts from zero (`make distclean` removes build output, images and caches).
 
 Tilt the board **by hand** while testing software. Never stand on it for software tests.
 

@@ -27,7 +27,7 @@ make check        # or: scripts/check.sh
 
 `make` lists all targets (build, windows, dist, …). They run with nice level 10 so the machine stays responsive; `make NICE= <target>` runs at normal priority.
 
-**Build container:** if a tool is missing on your machine, `make` runs every target in the build container ([`container/Containerfile`](container/Containerfile), started by `scripts/in-container.sh`), so you only need podman or docker. Versions come from `rust-toolchain.toml` and the pins in `.casket/config.toml`; the image is rebuilt when they change. `make CONTAINER=1 <target>` forces the container, `make CONTAINER=0 <target>` runs natively, `make shell` opens a shell in it. The Linux binary built there needs glibc ≥ 2.35 (Debian 12, Ubuntu 22.04 or newer).
+**Build container:** if a tool is missing on your machine, `make` runs every target in the build container ([`container/Containerfile`](container/Containerfile), started by `scripts/in-container.sh`), so you only need podman or docker. Versions come from `rust-toolchain.toml` and the pins in `.casket/config.toml`; the image is rebuilt when they change. `make CONTAINER=1 <target>` forces the container, `make CONTAINER=0 <target>` runs natively, `make shell` opens a shell in it. `make all` runs everything (all checks and tests, Linux binary, Windows build, release dry run in `dist/`); `make fresh` does the same from zero: `make distclean` first removes `target/`, `dist/`, the build images and the container cargo cache. The Linux binary built there needs glibc ≥ 2.35 (Debian 12, Ubuntu 22.04 or newer).
 
 It runs `cargo fmt`, `cargo clippy -D warnings`, `cargo test`, `cargo deny`, `ruff` and `pytest`, the same as CI. Tools that are not installed are skipped with a warning; CI runs them all.
 

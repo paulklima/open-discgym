@@ -13,15 +13,41 @@ set -eu
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
+repo="localhost/open-discgym-build"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/open-discgym/cargo"
+
 engine="${ENGINE:-}"
 if [ -z "$engine" ]; then
   if command -v podman >/dev/null 2>&1; then engine=podman
   elif command -v docker >/dev/null 2>&1; then engine=docker
-  else
-    echo "in-container: neither podman nor docker is installed." >&2
-    echo "Install one of them, or run natively with all tools installed: make CONTAINER=0 ..." >&2
-    exit 1
   fi
+fi
+
+if [ "${1:-}" = "--clean" ]; then
+  if [ -n "$engine" ]; then
+    images="$("$engine" images --format '{{.Repository}}:{{.Tag}}' | grep "^$repo:" || true)"
+    if [ -n "$images" ]; then
+      echo "in-container: removing $(echo "$images" | tr '\n' ' ')" >&2
+      # shellcheck disable=SC2086 # list of image names
+      "$engine" rmi -f $images >/dev/null
+    else
+      echo "in-container: no build images" >&2
+    fi
+  else
+    echo "in-container: no podman/docker, no images to remove" >&2
+  fi
+  if [ -d "$cache" ]; then
+    echo "in-container: removing the cargo cache $cache" >&2
+    # Rootless containers can leave files the host user may only delete via the engine.
+    rm -rf "$cache" 2>/dev/null || { [ "$engine" = podman ] && podman unshare rm -rf "$cache"; }
+  fi
+  exit 0
+fi
+
+if [ -z "$engine" ]; then
+  echo "in-container: neither podman nor docker is installed." >&2
+  echo "Install one of them, or run natively with all tools installed: make CONTAINER=0 ..." >&2
+  exit 1
 fi
 
 # Versions: Rust from rust-toolchain.toml, tools from the pins in .casket/config.toml.
@@ -34,7 +60,7 @@ for a in $args; do
 done
 
 hash="$( { cat container/Containerfile; echo "$args"; } | sha256sum | cut -c1-12)"
-image="localhost/open-discgym-build:$hash"
+image="$repo:$hash"
 
 if ! "$engine" image inspect "$image" >/dev/null 2>&1; then
   echo "in-container: building $image (first time only, takes a few minutes)" >&2
@@ -44,7 +70,6 @@ if ! "$engine" image inspect "$image" >/dev/null 2>&1; then
   "$engine" build -t "$image" $build_args -f container/Containerfile container >&2
 fi
 
-cache="${XDG_CACHE_HOME:-$HOME/.cache}/open-discgym/cargo"
 mkdir -p "$cache"
 
 # Make files created in the container belong to the calling user.

@@ -21,7 +21,7 @@ RECORDING  ?= recordings/stops-20261211-174455.csv
 
 .DEFAULT_GOAL := help
 .PHONY: help check fmt fmt-check lint test test-rust test-python deny build release windows \
-        run-replay dist golden filter-study clean container shell
+        run-replay dist golden filter-study clean distclean all fresh container shell
 
 help: ## show this list
 	@echo "open-discgym - make targets (all run with nice level $(NICE_LEVEL)$(if $(IN), in the build container)):"
@@ -74,9 +74,19 @@ golden: ## regenerate the Rust golden values from the Python reference
 filter-study: ## rerun the filter study (table + docs/img/filter-study.png)
 	$(PYTHON) tools/analysis/filter_study.py --plot docs/img/filter-study.png
 
+all: ## everything: all checks and tests, Linux binary, Windows build, release dry run (dist/)
+	$(MAKE) release
+	$(MAKE) dist
+
+fresh: ## from zero: distclean, then all (rebuilds the build image too)
+	$(MAKE) distclean
+	$(MAKE) all
+
 clean: ## remove build output (target/, dist/)
-	$(CARGO) clean
-	rm -rf dist
+	rm -rf target dist
+
+distclean: clean ## clean + remove the build container images and the container cargo cache
+	scripts/in-container.sh --clean
 
 container: ## build or update the build container image (needs podman or docker)
 	scripts/in-container.sh true
