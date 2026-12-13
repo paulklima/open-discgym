@@ -1,0 +1,8 @@
+# cargo-about: third-party licence list (about.toml).
+# Prebuilt release binary, checked against the published .sha256.
+# Version: [features.pin.cargo-about] in .casket/config.toml.
+name = "cargo-about"
+
+[upstream]
+kind = "github-release"
+package = "EmbarkStudios/cargo-about"
