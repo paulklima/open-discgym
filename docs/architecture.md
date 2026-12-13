@@ -109,7 +109,7 @@ One JSON line per report, via UDP to `127.0.0.1`.
 
 ```json
 {"v":1,"seq":1234,"t":12345.678,"raw":[402,191],"deg":[1.23,-0.45],"smooth":[1.10,-0.40],
- "zero":[284.5,209.0],"status":"ok","shock":false}
+ "zero":[-0.85,1.44],"status":"ok","shock":false}
 ```
 
 | Key | Meaning |
@@ -118,13 +118,13 @@ One JSON line per report, via UDP to `127.0.0.1`.
 | `seq` | report sequence number |
 | `t` | timestamp in seconds |
 | `raw` | raw values [a, b] |
-| `deg` | tilt in degrees [x, y], unfiltered |
-| `smooth` | tilt in degrees [x, y], smoothed |
-| `zero` | zero point [a₀, b₀] in raw values |
+| `deg` | tilt in degrees [x, y] relative to the zero point, unfiltered |
+| `smooth` | `deg` smoothed (One-Euro); holds its last value during a shock |
+| `zero` | zero point [x₀, y₀]: absolute tilt in degrees at rest, `null` until found |
 | `status` | `ok` · `no_data` · `not_level` · `not_calibrated` |
-| `shock` | shock detected |
+| `shock` | shock: tilt beyond 14° on an axis, impossible for a board lying on the floor (pushes, taps, stepping off, lifting) |
 
-- `deg` and `smooth` are **[x, y]** with **x = right positive** and **y = front positive**. On the board that is x = −(b − b₀) and y = +(a − a₀), see [`protocol.md`](protocol.md).
+- `deg` and `smooth` are **[x, y]** with **x = right positive** and **y = front positive**. Computed as absolute tilt (asin of the raw values) minus the zero point, see [`protocol.md`](protocol.md).
 
 **Other boards (out of scope, YAGNI):** only the USB MFT Challenge Disc is supported. To keep the door open without building for it now, everything device-specific (finding the device, report layout, scaling to degrees, first-report quirk) stays inside the `source` and `core` boundary above, and the rest of the application only sees tilt in degrees with timestamps. No plugin system and no device abstraction beyond that until a second board is actually supported.
 
@@ -169,6 +169,12 @@ The reference behaviour of the original software is an exponential moving averag
   - Wobble (3–12 Hz) and corrections are computed from the unfiltered or zero-phase filtered signal.
   - At 30 Hz the Nyquist limit is 15 Hz, and every live filter damps the wobble band (One-Euro 0.2–0.6).
 - **Still open:** the parameters come from hand-tilted recordings. Whether the live view feels right is checked by hand in M2, and the parameters may be adjusted (hypothesis).
+
+## Zero point and shocks (implemented in `discgym-core`)
+
+- **Zero point:** 20 consecutive reports with a spread ≤ 0.3° per axis **and** a mean within ±5° of level. A still but tilted board (held at a stop, upright) gives the status `not_level` instead of a wrong zero point, which fixes the weakness of the vendor reference (`protocol.md`). Tested on the recordings: found within the first rest phase in `axes`, `stops`, `circle`, `drift` and `shock`; never while the board is held at a stop.
+- **Shock:** tilt beyond 14° on an axis. The mechanical stops are at about ±11–12.5°, so this cannot be a real tilt of a board lying on the floor. Measured on the recordings: hitting a stop by hand gives jumps of up to 5.6° per report and taps 3–7°, so the size of a jump cannot separate the two. Taps below 14° are therefore not flagged (**hypothesis:** harmless for live use because they last only 1–3 reports).
+- **No data:** no report for more than 0.5 s.
 
 ## Spike
 

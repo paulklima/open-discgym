@@ -12,4 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Python tools: `mft_probe` (detect, HID descriptor, read), `mft_guided` (labelled recordings), `sensor` (read-only JSON host tool).
 - Hand-tilted raw recordings as test fixtures.
 - Rust workspace: `discgym-core` (report parsing, tilt in degrees, replay of recordings) and the `discgym` binary (placeholder with `replay`).
+- `discgym-core` processing chain: One-Euro smoothing (chosen in a filter study), zero point that must be still **and** level, shock flag, "no data" status; tested against the recordings and independent Python references.
+- `discgym replay` shows zero point, tilt range and shocks of a recording.
+- Makefile (all targets at nice level 10) and a local release dry run (`make dist`).
 - CI for Linux and Windows, release workflow with SBOM, third-party licences and checksums.
