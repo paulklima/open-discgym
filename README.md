@@ -21,6 +21,31 @@ It does **not** offer exercise programmes, and it is **not** meant to replace th
 >
 > Not affiliated with, endorsed by or supported by the manufacturer. "MFT" and "Challenge Disc" are used only to describe compatibility.
 
+## Supported hardware
+
+| Hardware | Connection | Linux | Windows | Notes |
+|---|---|---|---|---|
+| **MFT Challenge Disc, USB version** (`17b5:0010`, "Lunatone MFT Sensor") | USB cable | ✅ supported | 🚧 planned | the board this project is for |
+| MFT Challenge Disc 2.0 / Digital | Bluetooth | ❌ | ❌ | out of scope, use the manufacturer's app |
+| Other MFT discs with a Bluetooth sensor (e.g. Fit Disc 2.0) | Bluetooth | ❌ | ❌ | out of scope |
+| MFT discs without a sensor | – | – | – | nothing to read |
+| Boards from other manufacturers | – | ❌ | ❌ | out of scope for now |
+
+**Features for the USB board:**
+
+| Feature | Linux | Windows | Where |
+|---|---|---|---|
+| Detect the board, read tilt in degrees | ✅ | 🚧 | `tools/` (Python), later `discgym` |
+| Record raw data (CSV), replay recordings | ✅ | 🚧 | `tools/mft_probe.py`, `tools/mft_guided.py` |
+| JSON output for scripts | ✅ | ❌ | `tools/sensor/` |
+| Live view | 🚧 | 🚧 | `discgym` (milestone M2) |
+| Recording with analysis | 🚧 | 🚧 | M3 |
+| History chart / PDF | 🚧 | 🚧 | M4 |
+| Joystick mode (virtual gamepad) | 🚧 | 🚧 | M5 |
+| Tilt games | 🚧 | 🚧 | M6 |
+
+✅ works · 🚧 planned · ❌ not supported. Milestones: [`docs/roadmap.md`](docs/roadmap.md).
+
 ## The device
 
 | | |
