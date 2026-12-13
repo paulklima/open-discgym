@@ -150,6 +150,7 @@ Guides on reverse engineering USB HID on Linux: [popovicu.com](https://popovicu.
 
 1. **A game means motivation, not effect.** Say so in the wording.
 2. **Strictly separate measuring and playing.** Trend values come only from a fixed, versioned measurement protocol: duration, leg, eyes, trials. Discard familiarisation trials, average several trials.
+   - How open-discgym applies this without prescribing training: the conditions of each recording are stored as structured, optional fields, and the history compares only recordings with identical conditions ([`roadmap.md`](roadmap.md), M3/M4).
 3. **Metrics with evidence for tilt boards:**
    - SD/RMS of the angle per axis
    - time in the target zone

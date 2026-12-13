@@ -24,22 +24,24 @@ This is training software, not a medical device.
 |---|---|---|---|
 | A1 | **`discgym-core` library:** read (board/replay), degrees, zero point with stillness **and** orientation check, low-pass filter, bump detection, "no data" | ★★★ | S |
 | A2 | **Live view:** dot in a target, degree readout, trace, status | ★★★ | S |
-| A3 | **Live stream** (UDP, JSON v1) for external programs | ★★ | S |
+| A3 | **Live stream** (UDP, JSON v1) for external programs. Not implemented; later, no milestone yet | ★★ | S |
 | A4 | **Safety frame** for all modes: hint to have a chair or wall to hold on to, abort with Space or Esc. If no data arrives, clearly freeze the display | ★★★ | S |
 | A5 | **Audio feedback** (option in the live view): pitch follows the tilt, works without looking at the screen | ★★ | S |
 
 ## B. Recording and analysis (M3/M4)
 
-The user records whatever they do on the board; the software does not prescribe what. Each recording keeps the raw CSV and gets one summary row.
+The user records whatever they do on the board; the software does not prescribe what. Each recording keeps the raw reports in a versioned format and gets one summary row.
+
+**Comparable trends need fixed, stored conditions** ([`research.md`](research.md), section 11, conclusions 2 and 12). Each recording therefore stores device, zero point and filter parameters, plus **structured, optional conditions** (duration preset, stance, eyes, free label) that the user or their physiotherapist or coach enters. The history (B4) compares only recordings with identical conditions and always shows the noise floor and the personal error band (B5). The software still prescribes nothing.
 
 | # | Building block | What | Benefit | Effort |
 |---|---|---|---|---|
-| B1 | **Recording** | start/stop from the live view, optional label (free text, e.g. "both legs" or "game"), raw CSV + summary row. All local | ★★★ | S |
-| B2 | **Summary values** (see research §9) | SD/RMS per axis, path length, mean angular velocity, time in a zone, time at the stop and edge contacts, ellipse (fixed definition) | ★★★ | M |
+| B1 | **Recording** | start/stop from the live view; structured, optional conditions (duration preset, stance, eyes) plus a free label (e.g. "game"); versioned raw format + summary row. All local | ★★★ | S |
+| B2 | **Summary values** (see research §9) | SD/RMS per axis, path length, mean angular velocity, time in a zone, time at the stop and edge contacts, ellipse (fixed definition). Shock frames are excluded or flagged, never counted as range or edge contact; noise floor reported alongside | ★★★ | M |
 | B3 | **Events** (own definitions, to be validated first) | **Edge contact:** stop reached (about ±10–11°). **Bump:** deflection beyond the stop. **Wobble:** share of fast oscillation, about 3–12 Hz | ★★ | M |
-| B4 | **History** | chart of summary values across recordings, filtered by label, with a **personal error band** (SEM/MDC), PDF/PNG plus CSV | ★★★ | M |
+| B4 | **History** | chart of summary values across recordings **with identical conditions**, with a **personal error band** (SEM/MDC), PDF/PNG plus CSV | ★★★ | M |
 | B5 | **Personal measurement error** | from several recordings under the same conditions → threshold for "probably a real change" | ★★ | S |
-| B7 | **Backup and restore** | settings and recordings as one `.zip` with manifest (versions, checksums); import migrates older formats and saves the current state first. Also as buttons in the window | ★★★ | S |
+| B7 | **Backup and restore** | settings and recordings as one `.zip` with manifest (versions, checksums); import verifies checksums, migrates older formats (once a second format exists), saves a safety copy of the current state first, supports `--dry-run`. CLI and buttons in the window | ★★★ | S |
 | B6 | **FIT export** (optional) | a recording as a `.fit` file that the user imports by hand into Garmin Connect, Strava or intervals.icu (research §14). No upload from the app | ★★ | S |
 
 **On B3, to be honest:** "wobble" and edge contacts as counted here are our own definitions (hypotheses). Edge contacts and time at the edge are documented for wobble boards (research §9, Williams & Bentman 2014). There is no validated wobble metric for a 30 Hz tilt signal. Thresholds are checked first with hand tests (shake the board by hand, let it drop onto the stop).
@@ -86,9 +88,11 @@ Guided tests and exercises were part of earlier brainstorming and are out of sco
 
 ## Suggested order
 
-1. **A1–A4**: core library, live view, stream, safety. That is M2. Plus the spike from [`architecture.md`](architecture.md).
-2. **Data folder + B7 backup**, then **B1 + B2**: recording and summary values (M3).
-3. **E1** joystick on Linux, then Windows (M5).
-4. **B4 + B5 + B3**: history, personal measurement error, events (M4).
+The milestones and their order are defined in [`roadmap.md`](roadmap.md); this list follows it. **Order of M4/M5 to be confirmed by the owner.**
+
+1. **A1, A2, A4**: core library, live view, safety frame. That is M2 (done on Linux).
+2. **M3**, in this order: data folder and versioned recording format with **B1** recording; **B2** summary values; **B7** backup and restore.
+3. **B4 + B5 + B3**: history, personal measurement error, events (M4).
+4. **E1** joystick on Linux, then a Windows hand test on the board and the Windows driver decision (M5).
 5. **D10 Pressure Washer** and **D1 Carry the tray**, optionally with **A5 audio feedback**: the first games (M6).
-6. More games as desired.
+6. More games as desired. **A3** live stream and **B6** FIT export when needed (no milestone yet).
