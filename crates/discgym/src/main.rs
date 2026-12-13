@@ -25,16 +25,16 @@ fn summarise(path: &str) -> Result<String, String> {
         }
     }
     let duration = samples.last().map_or(0.0, |s| s.time_s) - samples[0].time_s;
-    let mut out = format!("{} reports, {duration:.1} s", samples.len());
+    let mut out = vec![format!("{} reports, {duration:.1} s", samples.len())];
     match frames.iter().find(|f| f.status == Status::Ok) {
         Some(f) => {
             let z = f.zero.unwrap_or(f.absolute);
-            out += &format!(
-                "\nzero point after {:.2} s: x {:+.2}°, y {:+.2}° (floor tilt)",
+            out.push(format!(
+                "zero point after {:.2} s: x {:+.2}°, y {:+.2}° (floor tilt)",
                 f.time_s - samples[0].time_s,
                 z.x_deg,
                 z.y_deg
-            );
+            ));
             let range = |g: fn(&discgym_core::Frame) -> f64| {
                 frames
                     .iter()
@@ -46,16 +46,18 @@ fn summarise(path: &str) -> Result<String, String> {
             };
             let (x_lo, x_hi) = range(|f| f.deg.x_deg);
             let (y_lo, y_hi) = range(|f| f.deg.y_deg);
-            out += &format!("\nx: {x_lo:+.2}° … {x_hi:+.2}° (relative to zero, shocks excluded)");
-            out += &format!("\ny: {y_lo:+.2}° … {y_hi:+.2}°");
+            out.push(format!(
+                "x: {x_lo:+.2}° … {x_hi:+.2}° (relative to zero, shocks excluded)"
+            ));
+            out.push(format!("y: {y_lo:+.2}° … {y_hi:+.2}°"));
         }
-        None => out += "\nno zero point: the board never lay still and level for 0.67 s",
+        None => out.push("no zero point: the board never lay still and level for 0.67 s".into()),
     }
-    out += &format!(
-        "\nshock reports: {}",
+    out.push(format!(
+        "shock reports: {}",
         frames.iter().filter(|f| f.shock).count()
-    );
-    Ok(out)
+    ));
+    Ok(out.join("\n"))
 }
 
 fn main() -> ExitCode {
