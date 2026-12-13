@@ -48,7 +48,7 @@ for d in private .claude target dist; do
   [ ! -e "$base/$d" ] || { echo "test-gates: $d/ must not be copied" >&2; exit 1; }
 done
 # A git repository, so ruff applies .gitignore in the copies as in the project.
-if command -v git >/dev/null 2>&1; then git -C "$base" init -q; fi
+if command -v git >/dev/null 2>&1; then git -C "$base" init -q --template=; fi
 echo "test-gates: project copy $(du -sh "$base" | cut -f1) in $work"
 
 fresh() { # -> path of a new copy of the project
