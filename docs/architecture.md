@@ -50,7 +50,7 @@ The existing **Python tools** stay: as reference implementation and **test oracl
 | Charts, PDF | somewhat more work, feasible: `plotters` (PNG/SVG), `egui_plot` live, PDF via `typst` as a library or `printpdf` **[unverified, check in spike]** |
 | Numerics (zero-phase Butterworth, ellipse) | written in Rust, about 100–200 lines. **Python/scipy provides the reference values for the tests**; both implementations check each other. |
 | Joystick | Linux: `evdev` crate (uinput). **Windows needs a virtual-controller driver** (vJoy, ViGEmBus or similar, admin installation) **[unverified]**. Which one is still to be decided (M5). |
-| Latency | not a language question. Per report (every 33 ms) the computation takes microseconds. Delay comes from the report interval (up to 33 ms), the ¼ low-pass (time constant about 120 ms) and the display refresh (16 ms). |
+| Latency | not a language question. Per report (every 33 ms) the computation takes microseconds. Delay comes from the report interval (up to 33 ms), the live filter (One-Euro: about 13 ms during movement, see "Filter for the live signal") and the display refresh (16 ms). |
 
 **Sources:**
 - [Bevy News](https://bevy.org/news/)
@@ -88,7 +88,7 @@ HID device | replay CSV ──► source              ← the ONLY place that re
                               ▼
                             core                ← the ONLY place for: discard first report,
                               │                   degrees (asin), zero point (20 calm reports
-                              │                   + position check), ¼ low-pass, shock flag,
+                              │                   + position check), One-Euro (live), shock flag,
                               │                   "no data" > 0.5 s
       ┌───────────────┬───────┴────────┬──────────────────────┐
       ▼               ▼                ▼                      ▼
@@ -128,29 +128,47 @@ One JSON line per report, via UDP to `127.0.0.1`.
 
 **Other boards (out of scope, YAGNI):** only the USB MFT Challenge Disc is supported. To keep the door open without building for it now, everything device-specific (finding the device, report layout, scaling to degrees, first-report quirk) stays inside the `source` and `core` boundary above, and the rest of the application only sees tilt in degrees with timestamps. No plugin system and no device abstraction beyond that until a second board is actually supported.
 
-## Comparing filters instead of adopting one
+## Filter for the live signal (study, 2026-12-13)
 
-The reference behaviour of the original software is an exponential moving average with weight ¼ (see [`protocol.md`](protocol.md)). That is a **starting point, not a requirement.** In the spike the candidates are compared on the recordings in `recordings/`:
+The reference behaviour of the original software is an exponential moving average with weight ¼ (see [`protocol.md`](protocol.md)). We treated it as a starting point, not a requirement, and compared candidates on the recordings: [`tools/analysis/filter_study.py`](../tools/analysis/filter_study.py).
 
-| Candidate | Idea |
-|---|---|
-| EMA ¼ | reference behaviour |
-| 2nd-order Butterworth, low-pass ~4–6 Hz, causal | flat passband, less delay for the same smoothing (hypothesis, to check) |
-| One-Euro filter | smooths strongly at rest, little delay on fast movement; intended for the live view and games |
-| Kalman (position + velocity) | delivers velocity as well (for corrections and wobble) |
-| Median-3 before smoothing | removes shocks (single outliers) |
+**Method:**
+- All filters are causal (usable live) and work in degrees.
+- **Matched noise:** every candidate is tuned to the same noise at rest as EMA ¼ (σ 0.021°, `drift`). Then we compare what that smoothing costs.
+- **Delay and tracking RMS:** measured during hand movements (`axes`, `circle`, `stops`) against a zero-phase reference (Butterworth 4 Hz, forward-backward).
+- **Step:** a synthetic 10° step.
+- **Shock peak:** short spikes (≤ 3 reports above 1.5°) in `shock`, 7 events. That is a small sample.
+- **Gain:** amplitude response for a 0.3° sine. It shows how much of the wobble band the filter removes.
 
-**Criteria:**
-- noise at rest (σ)
-- delay and overshoot on steps (`stops`, `upright`)
-- suppression of shocks (`shock`)
-- computational cost, which is negligible here
+| Filter | Noise at rest (deg) | Delay (ms) | Tracking RMS (deg) | Step rise 10-90 % (ms) | Overshoot (%) | Shock peak (deg) | Gain 3 / 6 / 9 Hz |
+|---|---|---|---|---|---|---|---|
+| raw (no filter) | 0.038 | 0 | 0.166 | 0 | 0.0 | 3.12 | 1.00 / 1.00 / 1.00 |
+| EMA 1/4 (reference) | 0.021 | 82 | 0.374 | 267 | 0.0 | 1.44 | 0.42 / 0.24 / 0.18 |
+| Butterworth 2nd, 1.6 Hz | 0.021 | 144 | 0.601 | 233 | 4.5 | 1.30 | 0.27 / 0.06 / 0.02 |
+| One-Euro, min 1.06 Hz, beta 1 | 0.021 | 13 | 0.149 | 0 | 0.0 | 2.73 | 0.63 / 0.31 / 0.22 |
+| Kalman CV, q 0.0103 | 0.021 | 84 | 0.517 | 233 | 18.9 | 1.40 | 0.27 / 0.14 / 0.10 |
+| median-3 + EMA 1/4 | 0.022 | 113 | 0.503 | 267 | 0.0 | 1.33 | 0.42 / 0.17 / 0.20 |
+| median-3 + One-Euro | 0.022 | 46 | 0.263 | 0 | 0.0 | 2.11 | 0.63 / 0.19 / 0.25 |
+| median-5 + One-Euro | 0.023 | 79 | 0.407 | 0 | 0.0 | 1.66 | 0.40 / 0.00 / 0.16 |
 
-**Evaluation:** as table and chart, with Python/scipy as reference.
+![Filter study](img/filter-study.png)
 
-**Principle:** the **live view** may smooth, the **measurements** may not smooth arbitrarily.
-- Wobble (3–12 Hz) and corrections are computed from the **unfiltered** or zero-phase filtered signal.
-- At 30 Hz the Nyquist limit is 15 Hz. A live filter at ~5 Hz would smooth the wobble away.
+**Result:**
+- **One-Euro filter for the live view, games and joystick** (min cutoff ≈ 1 Hz, β ≈ 1 with speed in °/s).
+  - At the same rest noise as EMA ¼ it is delayed **13 ms instead of 82 ms**, and its tracking error is **2.5× smaller**.
+  - Fast movements pass almost unfiltered, and there is no overshoot.
+- **Shocks are handled separately, not by the filter.**
+  - One-Euro lets them through (2.7° instead of 1.4°).
+  - A median in front only helps partly, because shocks last 2–3 reports, and it costs delay (median-5: 79 ms).
+  - Instead, shock detection sets the `shock` flag, and the consumer decides, e.g. hold the last value in a game.
+- **Rejected:**
+  - Butterworth: more delay at the same noise, so the hypothesis did not hold.
+  - Kalman with a constant-velocity model: 19 % overshoot, no advantage.
+  - EMA ¼: kept only as a selectable "classic" option, if at all.
+- **Measurements stay unfiltered or zero-phase:**
+  - Wobble (3–12 Hz) and corrections are computed from the unfiltered or zero-phase filtered signal.
+  - At 30 Hz the Nyquist limit is 15 Hz, and every live filter damps the wobble band (One-Euro 0.2–0.6).
+- **Still open:** the parameters come from hand-tilted recordings. Whether the live view feels right is checked by hand in M2, and the parameters may be adjusted (hypothesis).
 
 ## Spike
 
