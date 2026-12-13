@@ -4,7 +4,8 @@
 //!
 //! - **Linux:** the hidraw node is found in sysfs and opened **read-only** with std. This
 //!   works with the read-only ACL of `tools/sensor/grant-access.sh` (hidapi would open it
-//!   read-write). Reads block until the next report; unplugging ends them with an error.
+//!   read-write). Reads wait for the next report with `poll` and a 200 ms timeout, so a
+//!   silent board cannot block the thread; unplugging ends them with an error.
 //! - **Windows:** hidapi (native backend), reads with a 200 ms timeout.
 
 use super::{Device, SourceHandle, run_device, spawn};
@@ -33,10 +34,28 @@ mod imp {
     use std::io::{ErrorKind, Read};
     use std::path::{Path, PathBuf};
 
+    use rustix::event::{PollFd, PollFlags, Timespec, poll};
+    use rustix::io::Errno;
+
     use super::{Device, NOT_FOUND};
     use crate::source::{NO_PERMISSION, PRODUCT_ID, VENDOR_ID};
 
     const SYS_HIDRAW: &str = "/sys/class/hidraw";
+
+    /// Longest wait for a report, so a stop request is noticed even if the board is silent.
+    const READ_TIMEOUT: Timespec = Timespec {
+        tv_sec: 0,
+        tv_nsec: 200_000_000,
+    };
+
+    /// Sort key of `hidrawN`: by number, so `hidraw2` comes before `hidraw10`.
+    fn node_order(name: &std::ffi::OsStr) -> (Option<u32>, std::ffi::OsString) {
+        let n = name
+            .to_str()
+            .and_then(|s| s.strip_prefix("hidraw"))
+            .and_then(|s| s.parse().ok());
+        (n, name.to_owned())
+    }
 
     /// The hidraw node of the board (`/dev/hidrawN`), found in `sys` (normally
     /// `/sys/class/hidraw`, a copy in tests). The node itself may not exist, e.g. in a
@@ -48,7 +67,7 @@ mod imp {
             .ok()?
             .filter_map(|e| e.ok().map(|e| e.file_name()))
             .collect();
-        names.sort();
+        names.sort_by_key(|n| node_order(n));
         names.into_iter().find_map(|name| {
             let uevent = std::fs::read_to_string(sys.join(&name).join("device/uevent")).ok()?;
             uevent
@@ -83,11 +102,26 @@ mod imp {
         }
 
         fn read(&mut self, buf: &mut [u8]) -> Result<usize, String> {
-            match self.file.read(buf) {
+            read_with_timeout(&self.file, buf)
+        }
+    }
+
+    /// Waits up to [`READ_TIMEOUT`] for data, then reads once. `Ok(0)` on timeout or when a
+    /// signal interrupts the wait; an interrupted read is retried.
+    pub(super) fn read_with_timeout(mut file: &File, buf: &mut [u8]) -> Result<usize, String> {
+        let mut fds = [PollFd::new(&file, PollFlags::IN)];
+        match poll(&mut fds, Some(&READ_TIMEOUT)) {
+            Ok(0) | Err(Errno::INTR) => return Ok(0),
+            Ok(_) => {} // readable, or an error/hang-up that the read reports
+            Err(e) => return Err(format!("board lost: {e}")),
+        }
+        loop {
+            return match file.read(buf) {
                 Ok(0) => Err("board lost: end of file".into()),
                 Ok(n) => Ok(n),
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
                 Err(e) => Err(format!("board lost: {e}")),
-            }
+            };
         }
     }
 
@@ -122,6 +156,32 @@ mod imp {
             std::fs::remove_dir_all(&sys).unwrap();
             assert_eq!(found, Some(PathBuf::from("/dev/hidraw7")));
             assert_eq!(find(&sys), None);
+        }
+
+        #[test]
+        fn hidraw_nodes_are_ordered_by_number() {
+            let mut names: Vec<std::ffi::OsString> = ["hidraw10", "hidraw2", "other", "hidraw1"]
+                .map(Into::into)
+                .into();
+            names.sort_by_key(|n| node_order(n));
+            assert_eq!(names, ["other", "hidraw1", "hidraw2", "hidraw10"]);
+        }
+
+        #[test]
+        fn read_times_out_on_a_silent_device_and_reports_the_end() {
+            use std::io::Write;
+            let (reader, mut writer) = std::io::pipe().unwrap();
+            let file = File::from(std::os::fd::OwnedFd::from(reader));
+            let mut buf = [0u8; 65];
+            // silent: returns (after the timeout, or earlier on a signal) instead of blocking
+            assert_eq!(read_with_timeout(&file, &mut buf), Ok(0));
+            writer.write_all(&[7; 64]).unwrap();
+            assert_eq!(read_with_timeout(&file, &mut buf), Ok(64));
+            drop(writer);
+            assert_eq!(
+                read_with_timeout(&file, &mut buf),
+                Err("board lost: end of file".into())
+            );
         }
 
         #[test]
