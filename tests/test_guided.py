@@ -40,6 +40,8 @@ def test_labelled_recording_readable():
 
 def test_recordings_use_known_phases():
     for f in sorted((PROJECT / "recordings").glob("*-2026*.csv")):
+        if not f.read_text().startswith("time,"):  # plain recordings have no phases
+            continue
         protocol = f.name.split("-")[0]
         known = {s.phase for s in g.steps_for(protocol)} | {"waiting", "countdown"}
         phases = {r["phase"] for r in csv.DictReader(f.open())}
