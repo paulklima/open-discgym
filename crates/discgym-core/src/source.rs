@@ -43,7 +43,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
-use crate::replay::{Sample, parse_sensor_line};
+use crate::replay::{MAX_TIME_S, Sample, parse_sensor_line};
 
 #[cfg(feature = "hid")]
 mod hid;
@@ -193,9 +193,12 @@ struct ReplayPlan {
 }
 
 impl ReplayPlan {
-    /// Checks the sample times: finite and never going backwards.
+    /// Checks the sample times: finite, never going backwards and at most [`MAX_TIME_S`]
+    /// after the first one. The limit keeps the behaviour the same on every OS: how far an
+    /// `Instant` reaches differs (on Windows, start + 1e19 s is still valid).
     fn new(samples: &[Sample], looped: bool) -> Result<Self, String> {
         let t0 = samples.first().map_or(0.0, |s| s.time_s);
+        let max = Duration::from_secs_f64(MAX_TIME_S);
         let mut prev = Duration::ZERO;
         let offsets = samples
             .iter()
@@ -203,7 +206,7 @@ impl ReplayPlan {
             .map(|(i, s)| {
                 let d = Duration::try_from_secs_f64(s.time_s - t0)
                     .ok()
-                    .filter(|d| *d >= prev)
+                    .filter(|d| *d >= prev && *d <= max)
                     .ok_or_else(|| format!("invalid time {} of sample {i}", s.time_s))?;
                 prev = d;
                 Ok(d)
@@ -258,9 +261,10 @@ impl Iterator for ReplayPlan {
 /// (stale) report on every repeat so the stream looks like one long session.
 ///
 /// A sample is never sent before its time: its `time_s` is at least its offset from the
-/// first sample. If the times are not finite or go backwards, only
-/// `Disconnected("replay <label>: invalid time …")` is sent; if a time does not fit the
-/// clock, the replay ends with `Disconnected("replay <label>: replay time out of range")`.
+/// first sample. If the times are not finite, go backwards or lie more than
+/// [`MAX_TIME_S`] after the first one, only `Disconnected("replay <label>: invalid time …")`
+/// is sent; if a looped replay runs past what the clock can hold, it ends with
+/// `Disconnected("replay <label>: replay time out of range")`.
 /// [`replay::parse_csv`](crate::replay::parse_csv) rejects such recordings already.
 ///
 /// # Panics
@@ -495,14 +499,29 @@ mod tests {
             [0.0, f64::NAN],
             [0.0, f64::INFINITY],
             [0.0, 1e30],
+            [0.0, 1e19],
+            [5.0, 5.0 + MAX_TIME_S + 1.0],
             [1.0, 0.5],
             [f64::NAN, 1.0],
         ] {
             let e = ReplayPlan::new(&samples(&times), false).unwrap_err();
             assert!(e.starts_with("invalid time"), "{times:?}: {e}");
         }
-        // offsets that overflow while looping end the plan with an error
-        let plan = ReplayPlan::new(&samples(&[0.0, 1e19, 1.8e19]), true).unwrap();
+        assert!(ReplayPlan::new(&samples(&[5.0, 5.0 + MAX_TIME_S]), false).is_ok());
+        // offsets that overflow while looping end the plan with an error (built directly:
+        // `new` does not accept offsets this large)
+        let s = Duration::from_secs;
+        let plan = ReplayPlan {
+            offsets: vec![
+                s(0),
+                s(10_000_000_000_000_000_000),
+                s(18_000_000_000_000_000_000),
+            ],
+            looped: true,
+            base: Duration::ZERO,
+            next: 0,
+            failed: false,
+        };
         let steps: Vec<_> = plan.take(10).collect();
         assert_eq!(steps.len(), 5, "{steps:?}");
         assert_eq!(steps[4], Err("replay time out of range".into()));
@@ -551,13 +570,14 @@ mod tests {
                 "replay bad: invalid time inf of sample 1".into()
             )]
         );
-        // fits a Duration but not the clock: the thread must not panic
+        // fits a Duration (and on Windows even the clock) but is beyond MAX_TIME_S: rejected
+        // up front on every OS instead of sleeping for ages
         let h = spawn_replay("far", samples(&[0.0, 1e19]), false);
-        let events = all_events(&h, 10);
-        assert_eq!(events.len(), 3, "{events:?}");
         assert_eq!(
-            events[2],
-            SourceEvent::Disconnected("replay far: replay time out of range".into())
+            all_events(&h, 10),
+            [SourceEvent::Disconnected(
+                "replay far: invalid time 10000000000000000000 of sample 1".into()
+            )]
         );
     }
 
