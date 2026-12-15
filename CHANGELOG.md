@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-15
+
 ### Added
 
 - USB protocol documentation of the MFT Challenge Disc (`17b5:0010`) in our own words.
@@ -33,3 +35,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The udev rule file starts with a "Managed by open-discgym" line and names `discgym system` instead of the removed shell script.
 - Release binaries are fully stripped (`strip = true`): Linux 62 → 43 MB, Windows (gnu) 54 → 37 MB.
 - Removed `tools/system/system-config.sh` and the `make system-*` targets (replaced by `discgym system`; never released).
+
+[Unreleased]: https://github.com/paulklima/open-discgym/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/paulklima/open-discgym/releases/tag/v0.1.0
