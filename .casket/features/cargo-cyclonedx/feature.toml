@@ -1,0 +1,11 @@
+# cargo-cyclonedx: CycloneDX SBOM per release.
+# Prebuilt release binary, checked against the published .sha256.
+# Version: [features.pin.cargo-cyclonedx] in .casket/config.toml.
+name = "cargo-cyclonedx"
+
+# The repository releases several crates (cargo-cyclonedx-*, cyclonedx-bom-*), so
+# versions come from its tags, filtered by select, not from the latest release.
+[upstream]
+kind = "github-tag"
+package = "CycloneDX/cyclonedx-rust-cargo"
+select = 'cargo-cyclonedx-(\d+\.\d+\.\d+)'

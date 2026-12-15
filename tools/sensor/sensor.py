@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT OR Apache-2.0
 """sensor - read-only access to the MFT Challenge Disc (USB 17b5:0010).
 
 Runs on the host; can be exposed to a casket sandbox as a machine exec.
@@ -27,13 +28,13 @@ from pathlib import Path
 
 VID, PID = 0x17B5, 0x0010
 REPORT_LEN = 64
-TIMEOUT_S = 1.0           # per read; the board sends at 30 Hz
+TIMEOUT_S = 1.0  # per read; the board sends at 30 Hz
 STREAM_DEFAULT_S = 10.0
 STREAM_MAX_S = 300.0
 
 # Conversion, own measurement (docs/protocol.md): 1 g in raw units and 0 g offset
-A_1G, A_0G = 775.0, 265.0     # bytes 0-1: front/back, rises when the front (cable side) goes down
-B_1G, B_0G = 812.5, 196.5     # bytes 2-3: left/right, rises when the left side goes down
+A_1G, A_0G = 775.0, 265.0  # bytes 0-1: front/back, rises when the front (cable side) goes down
+B_1G, B_0G = 812.5, 196.5  # bytes 2-3: left/right, rises when the left side goes down
 
 SYS_HIDRAW = Path("/sys/class/hidraw")
 
@@ -45,6 +46,7 @@ class SensorError(Exception):
 
 
 # --- protocol -------------------------------------------------------------
+
 
 def int16_be(hi, lo):
     v = (hi << 8) | lo
@@ -67,12 +69,12 @@ def parse_report(data):
     b = int16_be(data[2], data[3])
     return {
         "raw": {"a": a, "b": b, "byte4": data[4]},
-        "deg": {"x": round(-asin_deg(b, B_0G, B_1G), 3),
-                "y": round(asin_deg(a, A_0G, A_1G), 3)},
+        "deg": {"x": round(-asin_deg(b, B_0G, B_1G), 3), "y": round(asin_deg(a, A_0G, A_1G), 3)},
     }
 
 
 # --- device ----------------------------------------------------------------
+
 
 def read_text(p):
     try:
@@ -117,9 +119,15 @@ def device_info(node, sys_hidraw=SYS_HIDRAW):
         elif k == "HID_PHYS":
             info["phys"] = v
     try:
-        usb = hid.resolve().parent.parent      # HID device -> interface -> USB device
-        for k, f in (("manufacturer", "manufacturer"), ("product", "product"), ("serial", "serial"),
-                     ("firmware_bcd", "bcdDevice"), ("bus", "busnum"), ("address", "devnum")):
+        usb = hid.resolve().parent.parent  # HID device -> interface -> USB device
+        for k, f in (
+            ("manufacturer", "manufacturer"),
+            ("product", "product"),
+            ("serial", "serial"),
+            ("firmware_bcd", "bcdDevice"),
+            ("bus", "busnum"),
+            ("address", "devnum"),
+        ):
             v = read_text(usb / f)
             if v:
                 info[k] = v
@@ -137,10 +145,13 @@ class Reader:
         try:
             self.fd = os.open(node, os.O_RDONLY | os.O_NONBLOCK)
         except PermissionError:
-            raise SensorError(3, f"no read permission on {node} - run tools/sensor/grant-access.sh on the host "
-                                 "(needed after every re-plug) or install the udev rule")
+            raise SensorError(
+                3,
+                f"no read permission on {node} - run tools/sensor/grant-access.sh on the host "
+                "(needed after every re-plug) or install the udev rule",
+            ) from None
         except FileNotFoundError:
-            raise SensorError(2, f"{node} disappeared - board unplugged?")
+            raise SensorError(2, f"{node} disappeared - board unplugged?") from None
         self.discarded = False
 
     def _read(self):
@@ -151,7 +162,7 @@ class Reader:
             d = os.read(self.fd, REPORT_LEN)
         except OSError as e:
             if e.errno in (errno.ENODEV, errno.EIO, errno.ENXIO):
-                raise SensorError(2, "board disconnected (read error) - check the USB cable")
+                raise SensorError(2, "board disconnected (read error) - check the USB cable") from e
             raise
         if not d:
             raise SensorError(2, "board disconnected (end of data)")
@@ -170,6 +181,7 @@ class Reader:
 
 
 # --- output ----------------------------------------------------------------
+
 
 def now_iso():
     return datetime.datetime.now().astimezone().isoformat(timespec="milliseconds")
@@ -243,23 +255,38 @@ def cmd_stream(args):
         reader.close()
 
 
+class UsageParser(argparse.ArgumentParser):
+    """argparse exits with 2 on usage errors; 2 means "device missing" here, so use 64."""
+
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        self.exit(64, f"{self.prog}: error: {message}\n")
+
+
 def parser():
-    p = argparse.ArgumentParser(
+    p = UsageParser(
         prog="sensor",
         description="Read-only access to the MFT Challenge Disc (USB 17b5:0010). Tilt in degrees against "
-                    "gravity, no zero point applied: x>0 right side down, y>0 front (USB cable) down. "
-                    "Personal trend values only.",
-        epilog="Exit codes: 2 device missing/disconnected, 3 no permission, 4 timeout, 5 invalid report.")
+        "gravity, no zero point applied: x>0 right side down, y>0 front (USB cable) down. "
+        "Personal trend values only.",
+        epilog="Exit codes: 2 device missing/disconnected, 3 no permission, 4 timeout, 5 invalid report, "
+        "64 usage error.",
+    )
     p.add_argument("--device", help="hidraw node instead of automatic detection (also SENSOR_DEVICE)")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("info", help="device, IDs, firmware, port, measured rate")
     r = sub.add_parser("read", help="one measurement as JSON")
     r.add_argument("--raw", action="store_true", help="include the full 64-byte report as hex")
     s = sub.add_parser("stream", help="measurements as JSON Lines, always ends by itself")
-    s.add_argument("--duration", type=float, default=STREAM_DEFAULT_S,
-                   help=f"seconds (default {STREAM_DEFAULT_S:.0f}, max {STREAM_MAX_S:.0f})")
-    s.add_argument("--interval", type=float, default=0,
-                   help="milliseconds between outputs (default 0 = every report, ~33 ms)")
+    s.add_argument(
+        "--duration",
+        type=float,
+        default=STREAM_DEFAULT_S,
+        help=f"seconds (default {STREAM_DEFAULT_S:.0f}, max {STREAM_MAX_S:.0f})",
+    )
+    s.add_argument(
+        "--interval", type=float, default=0, help="milliseconds between outputs (default 0 = every report, ~33 ms)"
+    )
     s.add_argument("--raw", action="store_true", help="include the full 64-byte report as hex")
     return p
 
@@ -267,6 +294,7 @@ def parser():
 def main(argv=None):
     def terminate(signum, _frame):
         raise SystemExit(128 + signum)
+
     signal.signal(signal.SIGTERM, terminate)
     signal.signal(signal.SIGINT, terminate)
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)

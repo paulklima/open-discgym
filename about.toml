@@ -1,0 +1,22 @@
+# cargo-about configuration: generates THIRD_PARTY_LICENSES for binary releases.
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+    # MIT without the attribution clause (OSI approved); encase, used by Bevy's renderer.
+    "MIT-0",
+    # Only for the fonts egui bundles (crate epaint_default_fonts), see deny.toml.
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
+]
+# Dev dependencies never ship. Build dependencies (build scripts, proc macros) are listed
+# too: they do not end up in the binaries, but listing them is harmless and complete.
+ignore-dev-dependencies = true
+ignore-build-dependencies = false
+# Our own (unpublished) workspace crates are covered by LICENSE-MIT / LICENSE-APACHE.
+private = { ignore = true }

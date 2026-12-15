@@ -150,6 +150,7 @@ Guides on reverse engineering USB HID on Linux: [popovicu.com](https://popovicu.
 
 1. **A game means motivation, not effect.** Say so in the wording.
 2. **Strictly separate measuring and playing.** Trend values come only from a fixed, versioned measurement protocol: duration, leg, eyes, trials. Discard familiarisation trials, average several trials.
+   - How open-discgym applies this without prescribing training: the conditions of each recording are stored as structured, optional fields, and the history compares only recordings with identical conditions ([`roadmap.md`](roadmap.md), M3/M4).
 3. **Metrics with evidence for tilt boards:**
    - SD/RMS of the angle per axis
    - time in the target zone
@@ -173,3 +174,88 @@ Guides on reverse engineering USB HID on Linux: [popovicu.com](https://popovicu.
 13. **The added value compared with the vendor app** is open raw data, clean measurement protocols and an honest history, not even more games.
 
 Values from this software are personal trend values, not norms and not diagnoses. It is training software, not a medical device.
+
+## 12. Similar boards, open software and joystick bridges (research round, 2026-12-13)
+
+**Software for this board (`17b5:0010`):** no third-party or open-source software and no published protocol analysis was found (GitHub, web, forums, Linux kernel sources). The ID only appears in the USB ID registry as "Lunatone MFT Sensor" ([usb-ids](https://usb-ids.gowdy.us/read/UD?restrict=1%3Fsort%3Dname), [devicehunt](https://devicehunt.com/view/type/usb/vendor/17B5)). The vendor's current software and apps are on its [support page](https://www.mft-bodyteamwork.com/en/support); whether they support the older USB sensor is [unverified].
+
+**Other sensor boards:**
+
+| Product | Sensor, connection | Status | Open software / protocol |
+|---|---|---|---|
+| BoBo Wobbly / Home 2.0 (Fitterfirst) | accelerometer, BLE [unverified] | current | BLE service and packet layout documented by [Wobblepad-Adapter](https://github.com/Ceratops-Code/Wobblepad-Adapter) (Apache-2.0, archived 2026-11) (verified) |
+| Dr. Wolff Balance-check 636 | removable sensor, PC software ([bodymedia](https://www.bodymedia.de/news/dr-wolff-balance-check-636-testet-stabilitaet/)) [unverified] | unclear | none found |
+| Posturomed + MicroSwing (Haider Bioswing) | measuring electronics on an oscillating platform ([bioswing](https://bioswing.de/en/trainingssysteme/produkte/balance-test/)) [unverified] | current | none found |
+| SMARTwobble (UK) | 15 Hz tilt sensor, wireless, games and "board as joystick" ([New Atlas](https://newatlas.com/smartwobble-interactive-wobbleboard/26050/)) [unverified] | probably inactive | none found |
+| TiltaGo | BLE tilt sensor ([Google Play](https://play.google.com/store/apps/details?id=com.cy.BalanceBoard&hl=en_US)) [unverified] | current | none found |
+| Kinvent | BLE | current | observed BLE commands in [kine-capteurs](https://github.com/laguinch/kine-capteurs) (no licence) [unverified] |
+| 3dRudder (foot controller) | tilt platform, enumerates as a standard joystick ([TechFuturae](https://www.techfuturae.com/vr/accessories/3drudder/)) | company reportedly closed in 2026 [unverified] | official SDKs, MIT ([3dRudder-js](https://github.com/3DRudder/3dRudder-js)) |
+| ICAROS | BLE controller | current | official BSD-3 BLE middleware ([gitlab](https://gitlab.com/icaros/controller)) (verified) |
+
+Nothing open was found for TOGU BalanceSensor, MFT Challenge Disc 2.0, GoBalance, Delora, TYMO or Sensbalance.
+
+**Open projects useful as inspiration** (concepts only; respect their licences):
+
+| Project | What | Licence |
+|---|---|---|
+| [Snafulator/wii-stomp](https://github.com/Snafulator/wii-stomp) | Wii Balance Board → uinput Xbox 360 pad or keyboard/mouse; rest calibration with settling time, dead zone, hysteresis, JSON profiles, replayable recordings | GPL-3.0 |
+| [Wobblepad-Adapter](https://github.com/Ceratops-Code/Wobblepad-Adapter) | BoBo board → Android gamepad (UHID); 5-pose calibration, smoothing, dead zone; Windows only via SendInput keys | Apache-2.0 |
+| [playAbilityTech/openrudder](https://github.com/playAbilityTech/openrudder) (MoveStick) | DIY IMU on a wobble board → USB HID gamepad, web configuration | MIT per README [unverified] |
+| [jgeumlek/WiimoteGlue](https://github.com/jgeumlek/WiimoteGlue) | uinput virtual gamepads incl. Wii Balance Board | MIT |
+| [lakshveerrao/smart-board](https://github.com/lakshveerrao/smart-board) | ESP32 + MPU6050 board → BLE keyboard, CSV stream | MIT |
+| [Yamakaky/joy](https://github.com/Yamakaky/joy) | Rust Joy-Con/Ring-Con protocol and virtual pad | MIT |
+
+**Lessons:**
+- **Proven pipeline for joystick mode:** rest calibration (with settling) → per-axis scaling → dead zone + hysteresis + smoothing → mapping profile → replayable recordings.
+- **Joystick backend:**
+  - Linux: uinput with an Xbox 360 identity works with Steam Input and most games.
+  - Windows: ViGEmBus is retired but still works; vJoy is DirectInput only and barely maintained; newer options exist (VIIPER, libvirtualhid) ([Coda](https://coda-apps.com/guides/what-is-vigembus), [LizardByte](https://app.lizardbyte.dev/2026-08-16-introducing-libvirtualhid-and-virtual-hid-driver/?lng=en-US)) [unverified]. Simplest fallback: keyboard events via SendInput, which some games ignore.
+- **Standard interfaces outlive vendors:** devices that enumerate as a plain gamepad (3dRudder, Cybershoes) stayed usable after support ended. Open protocol documentation plus a permissive licence is the lasting value.
+- **Niche:** no open software was found for any therapy-grade wobble board (MFT, TOGU, Sensamove, Dr. Wolff, Bioswing).
+
+## 13. Feature ideas from comparable products (research round, 2026-12-13)
+
+Ideas only, described generically. No vendor graphics, texts, game designs or score formulas. Rated for our scope (live view, recording and analysis, games, joystick).
+
+| Area | Idea | Seen at | Use |
+|---|---|---|---|
+| Live view | dot in a target circle; optional 3D board that follows the real board; degree readout and report rate | [BoBo review](https://singletrackworld.com/tech/2021/02/bobo-balance-home-interactive-balance-training/), [WobbleHero](https://github.com/rengglian/WobbleHero) (verified) | ★★★ |
+| Live view | movement trace / replay of a run | BoBo review (verified) | ★★★ |
+| Live view | spectrum view (expert, optional) | Dr. Wolff [unverified] | ★★ |
+| Recording | start/stop by hotkey, raw CSV always free; works offline, data local | WobbleHero, [BoBo review](https://bangedupbills.com/2022/05/31/reviewing-bobo-home-bobo-pro-2-0/) (verified); Kinvent paywalls CSV [unverified] | ★★★ |
+| Analysis | path length, mean velocity, range per axis, time in zone; direction comparison as plain data | TYMO, BoBo [partly unverified] | ★★★ |
+| Analysis | local PDF summary, archive with trend over time | MFT, Kinvent, Sensamove [unverified] | ★★ |
+| Games | tilt maze / ball table, gate runner or slalom, lander/pinball physics; **use both axes** | WobbleHero, GoBalance (verified), Wii Fit | ★★★ |
+| Games | difficulty via zone size and speed; seeded courses with a local leaderboard | WobbleHero (verified), TYMO [unverified] | ★★★ |
+| Games | calm mode (no flashing, sound off, reduced motion) | TYMO trial [unverified] | ★★★ |
+| Games | up to 4 players taking turns on one board | [GoBalance](https://apps.apple.com/us/app/gobalance/id6478463324) (verified) | ★★ |
+| Joystick | virtual gamepad and/or keys; dead zone, sensitivity per direction, invert, hysteresis, response curve; JSON profile per game; pause switch for the mapping | [wii-stomp](https://github.com/Snafulator/wii-stomp), [WobblePad](https://github.com/Ceratops-Code/WobblePad) (verified); 3dRudder [unverified] | ★★★ |
+| Usability | one-key zero; calibration preview (old → new) confirmed before saving; keyboard/replay fallback without a board | WobbleHero, wii-stomp (verified) | ★★★ |
+| Usability | local user profiles; clean reconnect with a clear device status | BoBo reviews (verified) | ★★★ |
+| Motivation | personal bests per day/week/month; unlockable games only as an option | GoBalance (verified), Wii Fit | ★★★ / ★ |
+
+**Out of scope** (seen at competitors): training programmes and plans, norm-based tests and weak-point reports, joint-specific rehab routines, camera trainers, diagnostic posturography, patient databases, AI insights, paid workout content, cloud accounts.
+
+**User complaints to avoid:** app cannot be closed after the board disconnects; no user profiles; no history (only screenshots); results not viewable without the board; games that misbehave (test against recordings); few repetitive games and motion sickness; games using only one axis; small screens; results screens that look interactive but are not; too sensitive at rest (accidental input); paywalled export.
+
+## 14. Fitness platforms: tracking recordings there (research round, 2026-12-13)
+
+**Question:** can a desktop app without a server or account put recordings into Garmin, Google, Apple, OnePlus and similar platforms?
+
+| Platform | Write API usable by an open desktop app? | Manual file import |
+|---|---|---|
+| Garmin Connect | no: activity API is export-only, write APIs need a business partnership ([overview](https://developer.garmin.com/gc-developer-program/overview/), verified) | **yes, FIT/TCX/GPX** in the web UI [unverified] |
+| Google Health API (Fitbit Web API shut down 2026-11) | technically yes (`exercise` data points), but public apps need verification and a security review ([workouts](https://developers.google.com/health/data-types/workouts), [checklist](https://developers.google.com/health/developer-checklist.md.txt), verified) | no |
+| Health Connect (Android) | on-device only ([data types](https://developer.android.com/health-and-fitness/health-connect/data-types), verified) | no |
+| Apple Health | on Apple devices only, no web API [unverified] | no |
+| OnePlus/Oppo OHealth, Samsung Health, Huawei, Zepp/Xiaomi | no public write API, or partner approval only [unverified] | no |
+| Polar, Suunto, Coros, Withings | read-only or partner programme only ([Polar AccessLink](https://www.polar.com/accesslink-api/), verified; others [unverified]) | partly |
+| Strava | `POST /uploads` with FIT ([uploads](https://developers.strava.com/docs/uploads/), verified), but needs a client secret and reportedly a paid developer subscription since 2026 [unverified] | **yes** |
+| [intervals.icu](https://forum.intervals.icu/t/api-access-to-intervals-icu/609) | **yes**, with a personal API key, no OAuth (verified) | yes |
+
+**Conclusion (YAGNI):**
+1. If wanted, the first step is a **local FIT export**: the user imports the file manually into Garmin Connect, Strava or intervals.icu. No network code, no tokens. Activity type e.g. FIT sport `training` / sub_sport `flexibility_training` or `generic` (values checked in Garmin's [FIT profile](https://github.com/garmin/fit-python-sdk/blob/main/garmin_fit_sdk/profile.py), verified). Summary values go into the description; platforms ignore custom fields [unverified].
+2. Rust candidates: [rustyfit](https://crates.io/crates/rustyfit) (BSD-3-Clause, encode and decode, actively released) for writing; [fitparser](https://crates.io/crates/fitparser) as a test oracle. Check with `cargo deny`.
+3. A direct upload (intervals.icu) only on real demand and only as an explicit user action. No platform where a shared client secret would have to ship in the binary.
+
+**Privacy:** recordings may count as health data (GDPR Art. 9) [unverified]. Everything stays local by default; any export or upload is an explicit user action, and the values are labelled as personal trend values.

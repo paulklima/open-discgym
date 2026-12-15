@@ -1,6 +1,8 @@
-# CLAUDE.md: mftdisc
+# CLAUDE.md: open-discgym
 
-Open-source software for the **MFT Challenge Disc** balance board (USB sensor `17b5:0010`, "Lunatone MFT Sensor"): read it on Linux and Windows, measure trend values, play tilt games.
+Open-source software for the **USB version of the MFT Challenge Disc** balance board (sensor `17b5:0010`, "Lunatone MFT Sensor") on Linux and Windows: live view, recording with analysis, tilt games, joystick. No exercise programmes; not a replacement for the vendor's Bluetooth boards or apps.
+
+Names: project and repository `open-discgym`; program and crate prefix `discgym`.
 
 - **Goal and milestones:** [`docs/roadmap.md`](docs/roadmap.md). Read this first.
 - **Device protocol:** [`docs/protocol.md`](docs/protocol.md).
@@ -22,7 +24,7 @@ An agent in a sandbox or container sees **no USB device**. Therefore:
 - **Direct read access:** when `sensor` is exposed to the sandbox (`call list`), the agent can read the board itself: `sensor info|read|stream`, see [`tools/sensor/README.md`](tools/sensor/README.md).
   - The board must still be moved by a person, by hand.
   - `tools/sensor/` runs on the host as the user. Keep it read-only, change it only in separate commits and point those out.
-  - Exit code 3 means missing permission: the user runs `tools/sensor/grant-access.sh` or installs the udev rule.
+  - Exit code 3 means missing permission: the user runs `tools/sensor/grant-access.sh` or `discgym system install` (udev rule).
 
 ## Vendor software and legal
 
@@ -48,10 +50,10 @@ An agent in a sandbox or container sees **no USB device**. Therefore:
   - Never commit directly to `main`.
 - **Remote:** managed by the repository owner. No `git remote add`, no `push` unless asked.
 - **Python tools** in `tools/` use the standard library only. numpy, scipy and matplotlib are fine for analysis scripts and test oracles. Briefly justify new dependencies.
-- **Rust** (planned, see `docs/architecture.md`):
-  - Cargo workspace with pinned toolchain.
-  - `cargo fmt`, `cargo clippy -D warnings`, tests and `cargo deny`.
-  - SBOM per release.
+- **Rust** (see `docs/architecture.md`, "Engineering standards"):
+  - Cargo workspace with pinned toolchain; run `scripts/check.sh` before every commit.
+  - If the degree conversion changes, regenerate the golden values (`crates/discgym-core/tests/data/make_golden.py`).
+  - SBOM, third-party licences and checksums come from the release workflow.
 - **Paths:** no absolute paths in scripts. Paths are relative to the project folder.
 - **Uncertainty:** mark uncertain things. A byte meaning starts as **hypothesis** in `docs/protocol.md` and becomes "confirmed" only after a targeted test (which movement, which values, which file).
 - **Sources:** cite research sources as Markdown links.
@@ -63,8 +65,12 @@ An agent in a sandbox or container sees **no USB device**. Therefore:
 | `tools/mft_probe.py` | find the device, decode the HID descriptor, read reports and save them as CSV |
 | `tools/mft_guided.py` | guided, labelled recordings for protocol tests (replayable) |
 | `tools/sensor/` | read-only host tool with JSON output (`info`, `read`, `stream`); `grant-access.sh` for temporary access |
+| `crates/` | Rust workspace: `discgym-core` (no GUI), `discgym` (application; `discgym system` installs system files such as the udev rule, add future ones to `ITEMS` in `crates/discgym/src/system.rs`) |
 | `tests/` | pytest suite, runs without hardware |
+| `Makefile` | build targets for humans (`make help`), nice level 10; without the tools on the machine it runs them in the build container |
+| `container/Containerfile`, `scripts/in-container.sh` | build container: all build tools with the pinned versions, needs only podman or docker on the host |
+| `scripts/check.sh` | all checks (fmt, clippy, tests, deny, ruff, pytest), same as CI |
 | `recordings/` | raw recordings (hand-tilted) used as fixtures |
 | `docs/` | protocol, architecture, roadmap, applications, research |
 | `.casket/` | development sandbox (casket): image recipe, Rust toolchain feature |
-| `70-mft-challenge-disc.rules` | udev rule for access without root |
+| `70-mft-challenge-disc.rules` | udev rule for access without root; single source, embedded in `discgym` (`include_str!`) |

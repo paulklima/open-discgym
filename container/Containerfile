@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Build container: everything `make` needs, so a host only needs podman or docker.
+# Used by scripts/in-container.sh; versions come from scripts/versions.sh (pins in
+# .casket/config.toml), every download is checked against container/sha256sums.
+#
+# Debian 12 on purpose: its Python 3.11 is the oldest version the tools support, and its
+# glibc (2.36) is an upper bound for the symbols the Linux binary can need. The actual
+# requirement (glibc >= the value in scripts/versions.sh) is checked by scripts/verify-dist.sh.
+#
+# The base image is pinned by digest (multi-arch index of debian:12-slim, 2026-12-13);
+# Debian packages from apt are not pinned and follow Debian 12 security updates.
+FROM docker.io/library/debian:12-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+
+ARG RUST_VERSION
+ARG CARGO_DENY_VERSION
+ARG CARGO_ABOUT_VERSION
+ARG CARGO_CYCLONEDX_VERSION
+ARG RUFF_VERSION
+
+# Linux dev headers (Bevy windowing, udev), the Windows cross linker (mingw-w64), Python
+# for tools/, tests/ and the analysis scripts (make golden, make filter-study).
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        ca-certificates curl xz-utils git \
+        build-essential pkg-config libudev-dev libwayland-dev libxkbcommon-dev \
+        mingw-w64 \
+        python3 python3-pytest python3-numpy python3-scipy python3-matplotlib \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV PATH=/opt/rust/bin:/opt/tools/bin:$PATH \
+    CARGO_HOME=/cargo \
+    DISCGYM_BUILD_CONTAINER=1
+
+# Downloads: container/fetch-tools.sh checks every file against container/sha256sums
+# (hashes kept in the repository, not fetched from the download server).
+COPY fetch-tools.sh sha256sums /opt/fetch/
+
+# Rust: official standalone packages (host toolchain + Windows std).
+RUN set -eu; \
+    test -n "${RUST_VERSION}"; \
+    /opt/fetch/fetch-tools.sh fetch /tmp/rust "rust=${RUST_VERSION}"; \
+    cd /tmp/rust; \
+    for pkg in "rust-${RUST_VERSION}-x86_64-unknown-linux-gnu" "rust-std-${RUST_VERSION}-x86_64-pc-windows-gnu"; do \
+        tar -xJf "${pkg}.tar.xz"; \
+        "./${pkg}/install.sh" --prefix=/opt/rust --disable-ldconfig \
+            --without=rust-docs,rust-docs-json-preview,llvm-tools-preview,llvm-bitcode-linker-preview,rust-analysis-x86_64-unknown-linux-gnu,rust-analyzer-preview; \
+    done; \
+    cd / && rm -rf /tmp/rust /opt/rust/share/doc /opt/rust/share/man; \
+    rustc --version; cargo clippy --version; rustfmt --version
+
+# Release binaries of the dev tools.
+RUN set -eu; \
+    /opt/fetch/fetch-tools.sh install /opt/tools/bin \
+        "cargo-deny=${CARGO_DENY_VERSION}" "cargo-about=${CARGO_ABOUT_VERSION}" \
+        "cargo-cyclonedx=${CARGO_CYCLONEDX_VERSION}" "ruff=${RUFF_VERSION}"; \
+    cargo-deny --version; cargo-about --version; cargo-cyclonedx cyclonedx --version; ruff --version
+
+# CARGO_HOME (/cargo) is a bind mount from the host cache, so it must be writable by
+# whatever user the container runs as.
+RUN mkdir -p /cargo && chmod 1777 /cargo

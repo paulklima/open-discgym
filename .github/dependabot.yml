@@ -1,0 +1,47 @@
+# Dependabot: weekly updates against develop (git-flow). A cooldown lets new releases settle
+# for a few days first; related updates come as one pull request per group.
+# Not covered (no Dependabot ecosystem): the tool pins in .casket/config.toml with their
+# hashes in container/sha256sums, see CONTRIBUTING.md ("Tool versions").
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      bevy:
+        patterns: ["bevy*"]
+      cargo-minor-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+  # Base image digest of the build container (container/Containerfile).
+  - package-ecosystem: docker
+    directory: /container
+    target-branch: develop
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+  # pytest for CI (tests/requirements.txt, pinned with hashes).
+  - package-ecosystem: pip
+    directory: /tests
+    target-branch: develop
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      pytest:
+        patterns: ["*"]

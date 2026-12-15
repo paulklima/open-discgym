@@ -1,0 +1,10 @@
+# SHA-256 of every pinned download: <sha256>  <URL>. Used by container/fetch-tools.sh.
+# Recorded from the upstream .sha256 files when the version was pinned; a later change of
+# the asset on the server makes the download fail. Add new lines when a pin changes
+# (scripts/versions.sh --check lists the missing ones); keep old lines out.
+cf0d1dc00dbccc0bc63ec0bdb3da8bafe3e969cb3fbfa36dc5e6205467a50fea  https://static.rust-lang.org/dist/rust-1.100.1-x86_64-unknown-linux-gnu.tar.xz
+3a0f58898d137dd68c8cfc3533989914420d7f4135cde62fbefec2d9a83058d6  https://static.rust-lang.org/dist/rust-std-1.100.1-x86_64-pc-windows-gnu.tar.xz
+f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c  https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz
+3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4  https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.3/cargo-about-0.9.3-x86_64-unknown-linux-musl.tar.gz
+2e4ef64a53c0a38d4b7d805c593b5f47ecd29821e98d81e484d03abaa0edb95f  https://github.com/CycloneDX/cyclonedx-rust-cargo/releases/download/cargo-cyclonedx-0.5.10/cargo-cyclonedx-x86_64-unknown-linux-gnu.tar.xz
+f1be1196d663ca7cb4809fdb9fa1739987e6b4bde5a34b3b699d489199cdc212  https://github.com/astral-sh/ruff/releases/download/0.17.7/ruff-x86_64-unknown-linux-musl.tar.gz

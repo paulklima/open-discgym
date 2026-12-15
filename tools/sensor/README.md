@@ -52,7 +52,7 @@ The first report after opening is stale (buffered) and is discarded.
 | 3 | `no read permission on /dev/hidrawN` | run `tools/sensor/grant-access.sh` on the host (needed after every re-plug) or install the udev rule `70-mft-challenge-disc.rules` |
 | 4 | `no data from … for 1.0 s` | device present but silent; re-plug the board |
 | 5 | `report has N instead of 64 bytes` | unexpected device or protocol |
-| 64 | `--duration must be …` | usage error |
+| 64 | `--duration must be …`, `error: argument cmd: invalid choice …` | usage error: bad option value, unknown command or option (also from argparse) |
 | 130/143 | – | interrupted by SIGINT/SIGTERM; the device is closed cleanly |
 
 `no client can answer` comes from casket, not from `sensor`. It means no casket session from the host is connected right now.

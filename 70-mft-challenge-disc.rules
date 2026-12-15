@@ -1,10 +1,8 @@
+# Managed by open-discgym (discgym system install). Do not edit; changes are overwritten.
 # MFT Challenge Disc (USB sensor "Lunatone MFT Sensor", 17b5:0010)
-# Access for the logged-in user without sudo (hidraw and libusb).
-# Install:
-#   sudo install -m 0644 70-mft-challenge-disc.rules /etc/udev/rules.d/
-#   sudo udevadm control --reload-rules && sudo udevadm trigger
-# Then unplug and replug the board once.
-# Remove: sudo rm /etc/udev/rules.d/70-mft-challenge-disc.rules
-# Without a permanent rule: tools/sensor/grant-access.sh grants temporary read access.
+# Access for the logged-in user without sudo (hidraw and libusb), via the uaccess tag.
+# Install / check / remove: discgym system install | status | uninstall
+#   (or the "System" section of the live view window). This file is embedded in the binary.
+# Without a permanent rule: tools/sensor/grant-access.sh (source tree) grants temporary read access.
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="17b5", ATTRS{idProduct}=="0010", TAG+="uaccess"
 SUBSYSTEM=="usb", ATTRS{idVendor}=="17b5", ATTRS{idProduct}=="0010", TAG+="uaccess"

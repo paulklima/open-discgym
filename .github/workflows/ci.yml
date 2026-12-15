@@ -1,0 +1,139 @@
+# Lint, test and dependency checks on every push and pull request; also called by the
+# release workflow (release.yml) for the commit that is released.
+# Actions are pinned to commit SHAs (Dependabot keeps them up to date). Tool versions come
+# from scripts/versions.sh, their downloads are checked against container/sha256sums.
+name: CI
+
+on:
+  push:
+    branches: [main, develop, "feature/**", "release/**", "hotfix/**"]
+  # Pull requests into main (git-flow release/* and hotfix/*) get these checks from the
+  # release workflow, which calls this one; no second run.
+  pull_request:
+    branches-ignore: [main]
+  workflow_call:
+    inputs:
+      skip_coverage:
+        description: skip the coverage job (its tool is not pinned; the release skips it)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One run per workflow and branch: a push and the pull request of the same branch share
+# the group, and a newer commit cancels the older run.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: scripts/check.sh (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show
+      - name: cargo-deny and ruff (pinned, hash-checked)
+        run: |
+          tools="$(scripts/versions.sh cargo-deny ruff)"
+          container/fetch-tools.sh install "$RUNNER_TEMP/bin" $tools
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: pytest (pinned with hashes)
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r tests/requirements.txt
+      - name: scripts/check.sh
+        env:
+          DISCGYM_CHECK_STRICT: "1"
+        run: scripts/check.sh
+
+  gates:
+    name: Gates fail on bad input (scripts/test-gates.sh --quick)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: ruff (pinned, hash-checked)
+        run: |
+          tools="$(scripts/versions.sh ruff)"
+          container/fetch-tools.sh install "$RUNNER_TEMP/bin" $tools
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: pytest (pinned with hashes)
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r tests/requirements.txt
+      - name: scripts/test-gates.sh --quick
+        run: scripts/test-gates.sh --quick
+
+  windows:
+    name: Rust (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show
+      - name: Clippy
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+      - name: Test
+        run: cargo test --locked --workspace
+
+  coverage:
+    name: Coverage
+    # inputs is empty on push and pull_request (!null is true); release.yml skips it.
+    if: ${{ !inputs.skip_coverage }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup component add llvm-tools-preview
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-llvm-cov
+      - name: Coverage report
+        run: |
+          cargo llvm-cov --locked --workspace --lcov --output-path lcov.info
+          cargo llvm-cov report --summary-only >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lcov
+          path: lcov.info
+          overwrite: true
+
+  python:
+    name: pytest (Python ${{ matrix.python }})
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.14"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: pytest (pinned with hashes)
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r tests/requirements.txt
+      - run: python -m pytest -q tests
